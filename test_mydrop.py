@@ -1,15 +1,17 @@
 import errno
+import io
 import json
 import socket
 import tempfile
 import threading
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from mydrop import MyDropServer, Settings, parse_args
+from mydrop import MyDropServer, Settings, local_ip, main, parse_args, show_qr
 
 
 class Transfers(unittest.TestCase):
@@ -103,7 +105,112 @@ class Transfers(unittest.TestCase):
                     self.assertEqual(stream.read().split()[1], status)
             self.assertEqual(list(self.folder.iterdir()), [])
 
+    def test_invalid_upload_headers_leave_no_files(self):
+        for lengths, expected in [([], 411), (["-1"], 400), (["1", "2"], 400), (["abc"], 400)]:
+            with self.subTest(lengths=lengths):
+                conn = HTTPConnection(*self.server.server_address, timeout=3)
+                try:
+                    conn.putrequest("PUT", f"/{self.server.key}/file")
+                    for length in lengths:
+                        conn.putheader("Content-Length", length)
+                    conn.endheaders()
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status, expected)
+                        response.read()
+                finally:
+                    conn.close()
+        self.assertEqual(self.request("PUT", "file", b"x", key="wrong")[0], 404)
+        self.assertEqual(list(self.folder.iterdir()), [])
+
+    def test_fallback_preserves_existing_files_and_rolls_back_on_failure(self):
+        original = self.folder / "notes.txt"
+        original.write_bytes(b"original")
+        with patch("mydrop.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
+            with patch("mydrop.os.replace", side_effect=PermissionError):
+                self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 500)
+            self.assertEqual(list(self.folder.iterdir()), [original])
+            self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 201)
+        self.assertEqual(original.read_bytes(), b"original")
+        self.assertEqual((self.folder / "notes (1).txt").read_bytes(), b"copy")
+
+    def test_unreadable_files_and_assets(self):
+        (self.folder / "file").write_bytes(b"data")
+        with patch.object(Path, "open", side_effect=PermissionError):
+            self.assertEqual(self.request("GET", "file")[0], 404)
+            self.assertEqual(self.request("GET", "_app/style.css")[0], 500)
+        with patch.object(Path, "iterdir", side_effect=PermissionError):
+            self.assertEqual(self.request("GET", "_app/files")[0], 500)
+
+    def test_download_headers_and_unicode(self):
+        name = "%E7%8C%AB%20%23%25.txt"
+        self.assertEqual(self.request("PUT", name, b"hello")[0], 201)
+        conn = HTTPConnection(*self.server.server_address, timeout=3)
+        try:
+            conn.request("GET", f"/{self.server.key}/{name}?download")
+            with conn.getresponse() as response:
+                self.assertEqual(response.getheader("Content-Disposition"),
+                                 "attachment; filename*=UTF-8''" + name)
+                self.assertEqual(response.getheader("Cache-Control"), "no-store")
+                self.assertEqual(response.getheader("Content-Length"), "5")
+                self.assertEqual(response.read(), b"hello")
+        finally:
+            conn.close()
+
+
+class Startup(unittest.TestCase):
     def test_configuration(self):
-        args = parse_args(["--folder", str(self.folder), "--host", self.settings.host,
+        settings = Settings(folder=Path.cwd(), host="127.0.0.1", port=9000, timeout=0.5,
+                            max_bytes=10, reserve_bytes=5, refresh=0)
+        args = parse_args(["--folder", ".", "--host", settings.host, "--port", "9000", "--refresh", "0",
                            "--timeout", "0.5", "--max-bytes", "10", "--reserve-bytes", "5"])
-        self.assertEqual(args, self.settings)
+        self.assertEqual(args, settings)
+
+    def test_invalid_configuration(self):
+        for option, value in [
+            ("--port", "65536"), ("--timeout", "0"), ("--timeout", "nan"),
+            ("--refresh", "-1"), ("--refresh", "inf"), ("--max-bytes", "-1"),
+            ("--reserve-bytes", "-1"),
+        ]:
+            with self.subTest(option=option, value=value), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    parse_args([option, value])
+                self.assertEqual(error.exception.code, 2)
+
+    def test_address_detection_and_fallback(self):
+        with patch("mydrop.socket.socket") as factory:
+            sock = factory.return_value.__enter__.return_value
+            sock.getsockname.return_value = ("192.0.2.1", 1234)
+            self.assertEqual(local_ip(), "192.0.2.1")
+            sock.connect.side_effect = OSError
+            self.assertEqual(local_ip(), "127.0.0.1")
+
+    def test_qr_uses_bound_port_and_session_key(self):
+        with (
+            patch("sys.argv", ["mydrop.py"]),
+            patch("mydrop.MyDropServer") as factory,
+            patch("mydrop.local_ip", return_value="127.0.0.1"),
+            patch("qrcode.QRCode") as qr,
+            redirect_stdout(io.StringIO()) as output,
+        ):
+            server = factory.return_value.__enter__.return_value
+            server.server_address = ("0.0.0.0", 34567)
+            server.key = "session"
+            server.serve_forever.side_effect = KeyboardInterrupt
+            main()
+            url = "http://127.0.0.1:34567/session/"
+            qr.return_value.add_data.assert_called_once_with(url)
+            qr.return_value.print_ascii.assert_called_once()
+            self.assertIn(url, output.getvalue())
+            self.assertIn("Loopback", output.getvalue())
+            factory.return_value.__exit__.assert_called_once()
+
+    def test_qr_terminal_fallback(self):
+        with patch("qrcode.QRCode") as qr, redirect_stdout(io.StringIO()) as output:
+            qr.return_value.print_ascii.side_effect = UnicodeError
+            show_qr("http://localhost/")
+            self.assertIn("Type the address", output.getvalue())
+
+    def test_missing_assets_explain_build_before_binding(self):
+        with patch("sys.argv", ["mydrop.py"]), patch.object(Path, "is_file", return_value=False):
+            with self.assertRaisesRegex(SystemExit, "npm run build"):
+                main()

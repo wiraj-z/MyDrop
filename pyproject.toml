@@ -5,3 +5,17 @@ requires-python = ">=3.14"
 dependencies = [
     "qrcode>=8.3.1",
 ]
+
+[dependency-groups]
+dev = [
+    "coverage>=7.18.0",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["mydrop"]
+
+[tool.coverage.report]
+fail_under = 90
+precision = 2
+show_missing = true

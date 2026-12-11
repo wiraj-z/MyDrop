@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+const html = readFileSync("static/index.html", "utf8");
+const fetchList = vi.fn<typeof fetch>();
+const sample = { name: "<img> #猫.txt", size: 1_500_000, modified: 1700000000 };
+const listing = (files: typeof sample[] = [], maxBytes: number | null = null, refresh = 0) =>
+  Response.json({ files, maxBytes, refresh });
+
+function element<T extends HTMLElement = HTMLElement>(selector: string): T {
+  const node = document.querySelector<T>(selector);
+  if (!node) throw new Error("Missing element " + selector);
+  return node;
+}
+
+// Drive the actual queue one response at a time with a controllable transport.
+class Upload {
+  static requests: Upload[] = [];
+  open = vi.fn();
+  upload = { onprogress: (_event: ProgressEvent) => {} };
+  onload = () => {};
+  onerror = () => {};
+  status = 0;
+  send = vi.fn((_file: File) => Upload.requests.push(this));
+
+  finish(status: number) {
+    this.status = status;
+    if (status) this.onload();
+    else this.onerror();
+  }
+}
+
+function select(...files: File[]) {
+  const input = element<HTMLInputElement>("#picker");
+  Object.defineProperty(input, "files", { configurable: true, value: files });
+  input.dispatchEvent(new Event("change"));
+}
+
+function drop(files: File[]) {
+  const event = new Event("drop", { cancelable: true });
+  Object.defineProperty(event, "dataTransfer", { value: { files } });
+  element("#drop").dispatchEvent(event);
+  expect(event.defaultPrevented).toBe(true);
+}
+
+const settle = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers();
+  document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
+  vi.stubGlobal("fetch", fetchList.mockReset().mockImplementation(async () => listing()));
+  vi.stubGlobal("XMLHttpRequest", Upload);
+  Upload.requests = [];
+  // Keep module-level listeners scoped to this test's page.
+  const controller = new AbortController();
+  for (const target of [window, document]) {
+    const listen = target.addEventListener.bind(target);
+    vi.spyOn(target, "addEventListener").mockImplementation((type, callback) =>
+      listen(type, callback, { signal: controller.signal }));
+  }
+  await import("../static/app");
+  await settle();
+  return () => controller.abort();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("renders text safely, encodes download names and preserves unchanged links", async () => {
+  expect(element("#message").textContent).toContain("No shared files");
+  fetchList.mockImplementation(async () => listing([sample]));
+  element("#refresh").click();
+  await settle();
+  const link = element("#files a");
+  expect(link.getAttribute("href")).toBe(encodeURIComponent(sample.name));
+  expect(link.querySelector("img")).toBeNull();
+  expect(element("#files b").textContent).toBe(sample.name);
+  expect(element("#files small").textContent).toContain("MB");
+  expect(element("#count").textContent).toBe("1");
+  expect(element("#message").hidden).toBe(true);
+  element("#refresh").click();
+  await settle();
+  expect(element("#files a")).toBe(link);
+});
+
+test("recovers from a failed refresh and ignores superseded responses", async () => {
+  fetchList.mockResolvedValueOnce(new Response(null, { status: 500 }));
+  element("#refresh").click();
+  await settle();
+  expect(element("#connection").textContent).toBe("Offline");
+  expect(element("#message").hidden).toBe(false);
+  const slow = Promise.withResolvers<Response>();
+  fetchList.mockReturnValueOnce(slow.promise).mockResolvedValueOnce(listing([sample]));
+  element("#refresh").click();
+  window.dispatchEvent(new Event("online"));
+  await settle();
+  expect(element("#connection").textContent).toBe("Connected");
+  slow.resolve(listing());
+  await settle();
+  expect(element("#files b").textContent).toBe(sample.name);
+});
+
+test("polls at the configured interval only while visible", async () => {
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  fetchList.mockImplementation(async () => listing([], null, 2));
+  element("#refresh").click();
+  await settle();
+  fetchList.mockClear();
+  await vi.advanceTimersByTimeAsync(1999);
+  expect(fetchList).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetchList).toHaveBeenCalledOnce();
+  hidden.mockReturnValue(true);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await vi.advanceTimersByTimeAsync(4000);
+  expect(fetchList).toHaveBeenCalledOnce();
+  hidden.mockReturnValue(false);
+  document.dispatchEvent(new Event("visibilitychange"));
+  await settle();
+  expect(fetchList).toHaveBeenCalledTimes(2);
+});
+
+test("keeps processing after a failure and retries only the failed file", async () => {
+  const first = new File(["first"], sample.name);
+  const second = new File(["second"], "second.txt");
+  select(first, second);
+  await settle();
+  expect(Upload.requests).toHaveLength(1);
+  const request = Upload.requests[0]!;
+  expect(request.open).toHaveBeenCalledWith("PUT", encodeURIComponent(first.name));
+  request.finish(507);
+  await settle();
+  expect(element(".failed").textContent).toContain("Insufficient space");
+  expect(Upload.requests[1]!.send).toHaveBeenCalledWith(second);
+  Upload.requests[1]!.finish(201);
+  await settle();
+  element(".failed button").click();
+  await settle();
+  expect(Upload.requests[2]!.send).toHaveBeenCalledWith(first);
+  Upload.requests[2]!.finish(201);
+  await settle();
+  expect(Upload.requests).toHaveLength(3);
+  expect(element("#transfers").hidden).toBe(true);
+  expect(element("#queue").childElementCount).toBe(0);
+});
+
+test("drop highlights the target and enforces the advertised limit", async () => {
+  fetchList.mockResolvedValueOnce(listing([], 3));
+  element("#refresh").click();
+  await settle();
+  expect(element("#limit").textContent).toContain("3 B");
+  const zone = element("#drop");
+  zone.dispatchEvent(new Event("dragover"));
+  expect(zone.classList.contains("active")).toBe(true);
+  zone.dispatchEvent(new Event("dragleave"));
+  expect(zone.classList.contains("active")).toBe(false);
+  drop([new File(["1234"], "large"), new File(["123"], "fits")]);
+  await settle();
+  expect(element(".failed").textContent).toContain("Exceeds");
+  expect(Upload.requests).toHaveLength(1);
+  expect(Upload.requests[0]!.open).toHaveBeenCalledWith("PUT", "fits");
+  Upload.requests[0]!.finish(201);
+  await settle();
+  element(".failed button:last-child").click();
+  expect(element("#transfers").hidden).toBe(true);
+});
+
+test.each([
+  [0, "Connection lost"], [404, "expired link"], [408, "timed out"],
+  [413, "too large"], [500, "HTTP 500"],
+] as const)("explains upload failure %i", async (status, reason) => {
+  select(new File([], "empty"));
+  await settle();
+  Upload.requests[0]!.finish(status);
+  await settle();
+  expect(element(".failed").textContent).toContain(reason);
+});
+
+test("reports progress, throughput and time left only for measurable transfers", async () => {
+  select(new File(["1234567890"], "data"));
+  await settle();
+  const request = Upload.requests[0]!;
+  const progress = element<HTMLProgressElement>("progress");
+  request.upload.onprogress(new ProgressEvent("progress"));
+  expect(progress.value).toBe(0);
+  request.upload.onprogress(new ProgressEvent("progress", {
+    lengthComputable: true, loaded: 1, total: 10,
+  }));
+  expect(element("#queue small").textContent).toBe("10%");
+  await vi.advanceTimersByTimeAsync(1000);
+  request.upload.onprogress(new ProgressEvent("progress", {
+    lengthComputable: true, loaded: 5, total: 10,
+  }));
+  expect(progress.value).toBe(0.5);
+  expect(element("#queue small").textContent).toBe("50% · 5 B/s · 1s left");
+  request.finish(201);
+  await settle();
+  expect(element("#transfers").hidden).toBe(true);
+});
+
+test("a cancelled refresh cannot mark a newer connection offline", async () => {
+  fetchList.mockImplementationOnce((_url, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+  }));
+  element("#refresh").click();
+  element("#refresh").click();
+  await settle();
+  expect(element("#connection").textContent).toBe("Connected");
+  expect(element("#message").textContent).toBe("No shared files yet");
+});
+
+test("empty picker and drop events do not start transfers", async () => {
+  const input = element<HTMLInputElement>("#picker");
+  Object.defineProperty(input, "files", { configurable: true, value: null });
+  input.dispatchEvent(new Event("change"));
+  element("#drop").dispatchEvent(new Event("drop"));
+  await settle();
+  expect(Upload.requests).toHaveLength(0);
+  expect(element("#transfers").hidden).toBe(true);
+});
