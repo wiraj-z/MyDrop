@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>MyDrop</title>
+  <link rel="stylesheet" href="_app/style.css">
+  <script type="module" src="_app/app.js"></script>
+</head>
+<body>
+  <header>
+    <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+      <path d="m6 13 10-9 10 9M16 4v16M5 20v5q0 2 2 2h18q2 0 2-2v-5"/>
+    </svg>
+    <h1>MyDrop</h1>
+    <span id="connection" role="status">Connecting</span>
+  </header>
+  <main>
+    <label id="drop">
+      <input type="file" multiple id="picker" aria-label="Choose files to upload">
+      <svg class="cloud" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M9 23a6 6 0 0 1-1-12 9 9 0 0 1 17 2 5 5 0 0 1-1 10M16 28V14m-5 5 5-5 5 5"/>
+      </svg>
+      <strong>Drop files here</strong>
+      <span id="limit">Select one or more files to share</span>
+      <span class="choose">Choose files</span>
+    </label>
+    <section id="transfers" hidden>
+      <h2>Transfers</h2>
+      <ul id="queue" aria-live="polite"></ul>
+    </section>
+    <section>
+      <div class="heading">
+        <h2>Shared files</h2>
+        <span id="count"></span>
+        <button id="refresh" aria-label="Refresh shared files" title="Refresh">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
+        </button>
+      </div>
+      <p id="message" role="status">Loading files…</p>
+      <ul id="files"></ul>
+    </section>
+  </main>
+  <template id="item">
+    <li><a download>
+      <svg class="file" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M14 2H6a2 2 0 0 0-2 2v16q0 2 2 2h12q2 0 2-2V8zM14 2v6h6M8 13h8M8 17h5"/>
+      </svg>
+      <span class="info"><b dir="auto"></b><small></small></span>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+    </a></li>
+  </template>
+</body>
+</html>

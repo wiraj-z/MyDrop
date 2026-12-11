@@ -2,7 +2,7 @@
 
 import argparse
 import errno
-import html
+import json
 import math
 import os
 import secrets
@@ -26,6 +26,7 @@ class Settings:
     host: str = "0.0.0.0"
     port: int = 0
     timeout: float = 30
+    refresh: float = 5
     max_bytes: int | None = None
     reserve_bytes: int = 0
 
@@ -37,6 +38,8 @@ def parse_args(argv=None):
     parser.add_argument("--host", default=defaults.host, help="IPv4 address to listen on")
     parser.add_argument("--port", type=int, default=defaults.port, help="TCP port, 0 picks a free port")
     parser.add_argument("--timeout", type=float, default=defaults.timeout, help="Idle socket timeout in seconds")
+    parser.add_argument("--refresh", type=float, default=defaults.refresh,
+                        help="File list refresh interval in seconds, 0 for manual updates")
     parser.add_argument("--max-bytes", type=int, help="Optional per-file upload limit in bytes")
     parser.add_argument("--reserve-bytes", type=int, default=defaults.reserve_bytes,
                         help="Disk space to leave free in bytes")
@@ -45,47 +48,19 @@ def parse_args(argv=None):
         parser.error("port must be between 0 and 65535")
     if not math.isfinite(args.timeout) or args.timeout <= 0:
         parser.error("timeout must be positive and finite")
+    if not math.isfinite(args.refresh) or args.refresh < 0:
+        parser.error("refresh must be nonnegative and finite")
     if args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
         parser.error("byte limits cannot be negative")
     args.folder = args.folder.expanduser().resolve()
     return Settings(**vars(args))
 
 
-PAGE = """<!doctype html><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MyDrop</title>
-<style>body{font:18px system-ui;max-width:32rem;margin:2rem auto;padding:0 1rem}
-li{margin:.8rem 0;overflow-wrap:anywhere}</style>
-<h1>MyDrop</h1>
-<p><input type="file" id="f" multiple></p><p id="s"></p><ul>%s</ul>
-<script>
-const f = document.getElementById('f'), s = document.getElementById('s');
-function send(file, label) {
-  return new Promise((ok, fail) => {
-    const x = new XMLHttpRequest();
-    x.open('PUT', location.pathname + encodeURIComponent(file.name));
-    x.upload.onprogress = e => {
-      if (e.total) s.textContent = label + ' ' + Math.round(100 * e.loaded / e.total) + '%%';
-    };
-    x.onload = () => x.status === 201 ? ok() : fail(x.status);
-    x.onerror = () => fail(0);
-    x.send(file);
-  });
+ASSETS = {
+    "": (ROOT / "static/index.html", "text/html; charset=utf-8"),
+    "_app/style.css": (ROOT / "static/style.css", "text/css"),
+    "_app/app.js": (ROOT / "dist/app.js", "text/javascript"),
 }
-f.onchange = async () => {
-  let done = 0;
-  try {
-    for (const file of f.files) { await send(file, file.name); done++; }
-    location.reload();
-  } catch (status) {
-    s.textContent = status
-      ? 'Upload failed (HTTP ' + status + ') after ' + done + ' file(s). Try again.'
-      : 'Upload failed (connection lost) after ' + done + ' file(s). Try again.';
-  } finally {
-    f.value = '';
-  }
-};
-</script>"""
 
 
 def commit_upload(folder, tmp_path, name):
@@ -163,45 +138,62 @@ class MyDropServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     server: MyDropServer
 
-    def name(self):
+    def route(self):
         parts = self.path.partition("?")[0].split("/", 2)
         if len(parts) != 3 or parts[1] != self.server.key:
             self.send_error(404)
             return None
-        name = unquote(parts[2])
-        if name and not valid_name(name):
-            self.send_error(404)
-            return None
-        return name
+        return parts[2]
+
+    def end_headers(self):
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        super().end_headers()
+
+    def respond(self, body, mime):
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        with suppress(ConnectionError, TimeoutError):
+            self.wfile.write(body)
+
+    def list_files(self):
+        settings = self.server.settings
+        files = []
+        try:
+            for path in settings.folder.iterdir():
+                if valid_name(path.name) and path.is_file(follow_symlinks=False):
+                    try:
+                        info = path.stat(follow_symlinks=False)
+                    except FileNotFoundError:
+                        continue
+                    files.append(dict(name=path.name, size=info.st_size, modified=info.st_mtime))
+        except OSError:
+            return self.send_error(500)
+        files.sort(key=lambda item: item["modified"], reverse=True)
+        data = dict(files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
+        self.respond(json.dumps(data).encode(), "application/json")
 
     def do_GET(self):
-        name = self.name()
-        if name is None:
+        route = self.route()
+        if route is None:
             return
-        if not name:
-            items = []
+        if route in ASSETS:
+            asset, mime = ASSETS[route]
             try:
-                entries = sorted(self.server.settings.folder.iterdir())
+                body = asset.read_bytes()
             except OSError:
-                entries = []
-            for p in entries:
-                try:
-                    if valid_name(p.name) and p.is_file(follow_symlinks=False):
-                        items.append(
-                            f'<li><a href="{quote(p.name)}">{html.escape(p.name)}</a></li>'
-                        )
-                except OSError:
-                    continue  # file vanished while listing
-            body = (PAGE % "".join(items)).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            try:
-                self.wfile.write(body)
-            except ConnectionError:
-                pass
-            return
+                return self.send_error(500, "Missing UI asset")
+            return self.respond(body, mime)
+        if route == "_app/files":
+            return self.list_files()
+
+        name = unquote(route)
+        if not valid_name(name):
+            return self.send_error(404)
         path = self.server.settings.folder / name
         try:
             if not path.is_file(follow_symlinks=False):
@@ -218,13 +210,16 @@ class Handler(BaseHTTPRequestHandler):
             shutil.copyfileobj(src, self.wfile)
 
     def do_PUT(self):
-        name = self.name()
-        if name is None:
+        route = self.route()
+        if route is None:
             return
+        name = unquote(route)
+        if not valid_name(name):
+            return self.send_error(404)
         lengths = self.headers.get_all("Content-Length")
         if not lengths:
             return self.send_error(411)
-        if not name or len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
+        if len(lengths) != 1 or not lengths[0].isascii() or not lengths[0].isdigit():
             return self.send_error(400)
         try:
             size = int(lengths[0])
@@ -295,6 +290,8 @@ def show_qr(url):
 
 def main():
     settings = parse_args()
+    if not all(asset.is_file() for asset, _ in ASSETS.values()):
+        raise SystemExit("Build the TypeScript client first with: npm ci && npm run build")
     with MyDropServer(settings) as server:
         ip, port = server.server_address
         if ip == "0.0.0.0":

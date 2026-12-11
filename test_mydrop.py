@@ -1,4 +1,5 @@
 import errno
+import json
 import socket
 import tempfile
 import threading
@@ -41,6 +42,28 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.request("GET", "a%20b%20%281%29"), (200, b"world"))
         self.assertEqual(self.request("PUT", "empty", b"")[0], 201)
         self.assertEqual(self.request("GET", "empty"), (200, b""))
+
+    def test_listing_and_client(self):
+        (self.folder / "app.js").write_bytes(b"user file")
+        (self.folder / ".upload-hidden").write_bytes(b"private")
+        self.assertEqual(self.request("GET", "app.js"), (200, b"user file"))
+        for route in ["", "_app/app.js", "_app/style.css", "_app/files"]:
+            self.assertEqual(self.request("GET", route, key="wrong")[0], 404)
+            self.assertEqual(self.request("GET", route)[0], 200)
+        self.assertEqual(self.request("PUT", "_app/app.js", b"x")[0], 404)
+        listing = json.loads(self.request("GET", "_app/files")[1])
+        self.assertEqual(listing["refresh"], self.settings.refresh)
+        self.assertEqual(listing["maxBytes"], self.settings.max_bytes)
+        self.assertEqual(len(listing["files"]), 1)
+        self.assertEqual(listing["files"][0]["name"], "app.js")
+        self.assertEqual(listing["files"][0]["size"], 9)
+
+    def test_write_failure_and_retry(self):
+        with patch("mydrop.commit_upload", side_effect=OSError(errno.ENOSPC, "full")):
+            self.assertEqual(self.request("PUT", "retry", b"data")[0], 507)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertEqual(self.request("PUT", "retry", b"data")[0], 201)
+        self.assertEqual(self.request("GET", "retry"), (200, b"data"))
 
     def test_no_hard_links(self):
         with patch("mydrop.os.link", side_effect=OSError(errno.EPERM, "unsupported")):
