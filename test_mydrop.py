@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from dataclasses import replace
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -87,6 +88,47 @@ class Transfers(unittest.TestCase):
             self.assertNotEqual(second.server_port, self.server.server_port)
             self.assertEqual(active.read_bytes(), b"progress")
 
+    def test_approval_and_expiration(self):
+        self.server.settings = replace(self.settings, approve=True, verbose=True)
+        with redirect_stdout(io.StringIO()) as log:
+            self.assertEqual(self.request("GET", "_app/files")[0], 403)
+            page = self.request("GET", "")[1]
+            challenge, (code, _) = next(iter(self.server.pairings.items()))
+            self.assertIn(challenge.encode(), page)
+            self.assertNotIn(code.encode(), page)
+            conn = HTTPConnection(*self.server.server_address, timeout=3)
+            self.addCleanup(conn.close)
+            form = f"id={challenge}&code={code}"
+            conn.request("POST", f"/{self.server.key}/", form)
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 303)
+                cookie = response.getheader("Set-Cookie").split(";")[0]
+            self.assertEqual(self.request("POST", "", form)[0], 403)
+            conn.request("GET", f"/{self.server.key}/_app/files", headers={"Cookie": cookie})
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                response.read()
+            self.server.last_active -= self.server.settings.expire
+            self.assertEqual(self.request("GET", "")[0], 410)
+        self.assertNotIn(self.server.key, log.getvalue())
+
+    def test_mode_and_capacity(self):
+        self.server.settings = replace(self.settings, mode="send")
+        self.assertEqual(self.request("PUT", "public", b"a")[0], 403)
+        self.server.settings = replace(self.settings, mode="receive")
+        self.assertEqual(self.request("PUT", "public", b"a")[0], 201)
+        self.assertEqual(self.request("GET", "public")[0], 403)
+        self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"], [])
+        self.server.uploads = threading.BoundedSemaphore(1)
+        with self.server.uploads:
+            self.assertEqual(self.request("PUT", "busy", b"a")[0], 503)
+
+    def test_hidden_files_are_private(self):
+        (self.folder / ".hidden").write_bytes(b"secret")
+        self.assertEqual(self.request("GET", ".hidden")[0], 404)
+        self.assertEqual(self.request("PUT", ".hidden", b"secret")[0], 404)
+        self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"], [])
+
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)
         with patch("mydrop.shutil.disk_usage", return_value=SimpleNamespace(free=15)):
@@ -167,7 +209,7 @@ class Startup(unittest.TestCase):
 
     def test_invalid_configuration(self):
         for option, value in [
-            ("--port", "65536"), ("--timeout", "0"), ("--timeout", "nan"),
+            ("--connections", "0"), ("--cert", "cert.pem"), ("--expire", "nan"), ("--port", "65536"), ("--timeout", "0"), ("--timeout", "nan"),
             ("--refresh", "-1"), ("--refresh", "inf"), ("--max-bytes", "-1"),
             ("--reserve-bytes", "-1"),
         ]:

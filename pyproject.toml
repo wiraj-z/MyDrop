@@ -3,7 +3,9 @@ name = "mydrop"
 version = "0.1.0"
 requires-python = ">=3.14"
 dependencies = [
+    "filelock>=4.7.0",
     "qrcode>=8.3.1",
+    "watchfiles>=1.3.0",
 ]
 
 [dependency-groups]
@@ -13,7 +15,7 @@ dev = [
 
 [tool.coverage.run]
 branch = true
-source = ["mydrop"]
+source = ["mydrop", "dropconfig"]
 
 [tool.coverage.report]
 fail_under = 90

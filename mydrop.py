@@ -1,60 +1,21 @@
 """MyDrop: share files between your computer and phone over your own Wi-Fi."""
 
-import argparse
 import errno
 import json
-import math
 import os
 import secrets
 import shutil
 import socket
+import ssl
+import time
+from http.cookies import SimpleCookie
 import tempfile
 import threading
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dropconfig import ROOT, Settings, parse_args
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import quote, unquote
-
-ROOT = Path(__file__).resolve().parent
-TEMP_PREFIX = ".upload-"
-
-
-@dataclass(frozen=True)
-class Settings:
-    folder: Path = ROOT / "shared"
-    host: str = "0.0.0.0"
-    port: int = 0
-    timeout: float = 30
-    refresh: float = 5
-    max_bytes: int | None = None
-    reserve_bytes: int = 0
-
-
-def parse_args(argv=None):
-    defaults = Settings()
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter)
-    parser.add_argument("--folder", type=Path, default=defaults.folder, help="Folder to share")
-    parser.add_argument("--host", default=defaults.host, help="IPv4 address to listen on")
-    parser.add_argument("--port", type=int, default=defaults.port, help="TCP port, 0 picks a free port")
-    parser.add_argument("--timeout", type=float, default=defaults.timeout, help="Idle socket timeout in seconds")
-    parser.add_argument("--refresh", type=float, default=defaults.refresh,
-                        help="File list refresh interval in seconds, 0 for manual updates")
-    parser.add_argument("--max-bytes", type=int, help="Optional per-file upload limit in bytes")
-    parser.add_argument("--reserve-bytes", type=int, default=defaults.reserve_bytes,
-                        help="Disk space to leave free in bytes")
-    args = parser.parse_args(argv)
-    if not 0 <= args.port <= 65535:
-        parser.error("port must be between 0 and 65535")
-    if not math.isfinite(args.timeout) or args.timeout <= 0:
-        parser.error("timeout must be positive and finite")
-    if not math.isfinite(args.refresh) or args.refresh < 0:
-        parser.error("refresh must be nonnegative and finite")
-    if args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
-        parser.error("byte limits cannot be negative")
-    args.folder = args.folder.expanduser().resolve()
-    return Settings(**vars(args))
-
+from urllib.parse import parse_qs, quote, unquote
 
 ASSETS = {
     "": (ROOT / "static/index.html", "text/html; charset=utf-8"),
@@ -93,23 +54,59 @@ def commit_upload(folder, tmp_path, name):
 
 
 def valid_name(name):
-    return (name not in {"", ".", ".."} and not name.casefold().startswith(TEMP_PREFIX)
-            and not any(c in name for c in "/\\\x00")
+    return (name not in {"", ".", ".."} and not name.startswith(".")
+            and not any(c in name for c in "/\\\x00:")
             and not Path(name).drive)
 
 
 class MyDropServer(ThreadingHTTPServer):
+    # Stop accepting new work on Ctrl+C and wait for in-flight requests.
+    daemon_threads = False
+
     def __init__(self, settings):
         self.settings = settings
         self.key = secrets.token_urlsafe()
         self._lock = threading.Lock()
         self._reserved = 0
         settings.folder.mkdir(parents=True, exist_ok=True)
-        super().__init__((settings.host, settings.port), Handler)
+        self.capacity = threading.BoundedSemaphore(settings.connections)
+        self.uploads = threading.BoundedSemaphore(settings.uploads)
+        self.last_active = time.monotonic()
+        self.devices = {}
+        self.approval_lock = threading.Lock()
+        self.pairings = {}
+        self.tls = None
+        if settings.cert:
+            self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            self.tls.load_cert_chain(settings.cert, settings.key)
+        host = local_ip() if settings.host == "auto" else settings.host
+        super().__init__((host, settings.port), Handler)
+
+    def process_request(self, request, client_address):
+        if not self.capacity.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.capacity.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.capacity.release()
+
+    def expired(self):
+        return self.settings.expire and time.monotonic() - self.last_active >= self.settings.expire
+
 
     def get_request(self):
         conn, address = super().get_request()
         conn.settimeout(self.settings.timeout)
+        if self.tls:
+            conn = self.tls.wrap_socket(conn, server_side=True, do_handshake_on_connect=False)
         return conn, address
 
     @contextmanager
@@ -143,9 +140,68 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) != 3 or parts[1] != self.server.key:
             self.send_error(404)
             return None
-        return parts[2]
+        route = parts[2]
+        if self.server.expired():
+            self.send_error(410, "Session expired")
+            return None
+        if self.server.settings.approve and not self.authorized(route):
+            if not route and self.command == "GET":
+                self.pair()
+            else:
+                self.send_error(403, "Open the session page and request approval")
+            return None
+        if route != "_app/files":
+            self.server.last_active = time.monotonic()
+        return route
+
+    def authorized(self, route):
+        cookies = SimpleCookie()
+        cookies.load(self.headers.get("Cookie", ""))
+        token = cookies.get("mydrop")
+        if token and token.value in self.server.devices:
+            self.server.devices[token.value] = (self.client_address[0], time.monotonic())
+            return True
+        return False
+
+    def pair(self):
+        # Bind the one-time code to this specific browser's request.
+        challenge = secrets.token_urlsafe()
+        code = secrets.token_hex(4)
+        with self.server.approval_lock:
+            pending = self.server.pairings
+            if len(pending) >= self.server.settings.connections:
+                pending.pop(next(iter(pending)))
+            pending[challenge] = (code, time.monotonic())
+        print(f"Pair {self.client_address[0]} ({challenge[:6]}) with code {code}", flush=True)
+        self.respond(f"""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+            <title>Pair with MyDrop</title><h1>Pair with MyDrop</h1>
+            <p>Ask the computer owner for the code matching request {challenge[:6]}.</p>
+            <form method=post><input type=hidden name=id value="{challenge}">
+            <label>One-time code <input name=code required autocomplete=off></label>
+            <button>Connect</button></form>""".encode(), "text/html")
+
+    def do_POST(self):
+        if self.path != f"/{self.server.key}/" or not self.server.settings.approve:
+            return self.send_error(404)
+        length = self.headers.get("Content-Length", "")
+        if not length.isdecimal() or len(length) > 4 or int(length) > 1024:
+            return self.send_error(400)
+        fields = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
+        with self.server.approval_lock:
+            entry = self.server.pairings.pop(fields.get("id", [""])[0], None)
+        if (not entry or self.server.expired() or time.monotonic() - entry[1] > self.server.settings.timeout
+                or fields.get("code") != [entry[0]]):
+            return self.send_error(403, "Invalid or expired code. Reopen the original session link.")
+        self.new_token = secrets.token_urlsafe()
+        self.server.devices[self.new_token] = (self.client_address[0], time.monotonic())
+        self.send_response(303)
+        self.send_header("Location", self.path)
+        self.end_headers()
 
     def end_headers(self):
+        if hasattr(self, "new_token"):
+            secure = "; Secure" if self.server.tls else ""
+            self.send_header("Set-Cookie", f"mydrop={self.new_token}; Path=/{self.server.key}/; HttpOnly; SameSite=Strict{secure}")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -164,7 +220,7 @@ class Handler(BaseHTTPRequestHandler):
         settings = self.server.settings
         files = []
         try:
-            for path in settings.folder.iterdir():
+            for path in (() if settings.mode == "receive" else settings.folder.iterdir()):
                 if valid_name(path.name) and path.is_file(follow_symlinks=False):
                     try:
                         info = path.stat(follow_symlinks=False)
@@ -174,7 +230,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             return self.send_error(500)
         files.sort(key=lambda item: item["modified"], reverse=True)
-        data = dict(files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
+        data = dict(mode=settings.mode, files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
         self.respond(json.dumps(data).encode(), "application/json")
 
     def do_GET(self):
@@ -191,6 +247,8 @@ class Handler(BaseHTTPRequestHandler):
         if route == "_app/files":
             return self.list_files()
 
+        if self.server.settings.mode == "receive":
+            return self.send_error(403)
         name = unquote(route)
         if not valid_name(name):
             return self.send_error(404)
@@ -216,6 +274,16 @@ class Handler(BaseHTTPRequestHandler):
         name = unquote(route)
         if not valid_name(name):
             return self.send_error(404)
+        if self.server.settings.mode == "send":
+            return self.send_error(403)
+        if not self.server.uploads.acquire(blocking=False):
+            return self.send_error(503)
+        try:
+            self.receive(name)
+        finally:
+            self.server.uploads.release()
+
+    def receive(self, name):
         lengths = self.headers.get_all("Content-Length")
         if not lengths:
             return self.send_error(411)
@@ -233,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
             with self.server.reserve(size) as written:
                 # Only remove our own temporary file. Other servers may use this folder.
                 out = tempfile.NamedTemporaryFile(
-                    dir=settings.folder, prefix=TEMP_PREFIX, suffix=".tmp", delete=False
+                    dir=settings.folder, prefix=".upload-", suffix=".tmp", delete=False
                 )
                 tmp_path = Path(out.name)
                 try:
@@ -259,6 +327,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Location", quote(saved.name))
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def log_request(self, code="-", size="-"):
+        if self.server.settings.verbose:
+            print(self.client_address[0], repr(self.command), code, flush=True)
 
     def log_message(self, *args):
         pass
@@ -296,12 +368,15 @@ def main():
         ip, port = server.server_address
         if ip == "0.0.0.0":
             ip = local_ip()
-        url = f"http://{ip}:{port}/{server.key}/"
+        scheme = "https" if settings.cert else "http"
+        url = f"{scheme}://{ip}:{port}/{server.key}/"
         show_qr(url)
         print(f"Scan the code or open this on your phone:  {url}")
         if ip == "127.0.0.1":
             print("Loopback address. Use your LAN interface to connect from another device.")
-        print("Use only on trusted networks. Anyone with the HTTP link can upload and download.")
+        print(f"Use a trusted network. Mode: {settings.mode}. Keep the session link private.")
+        if settings.approve:
+            print("Give the matching one-time code only to browsers you approve.")
         print(f"Files are kept in: {settings.folder}\nPress Ctrl+C to stop.")
         with suppress(KeyboardInterrupt):
             server.serve_forever()
