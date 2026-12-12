@@ -15,7 +15,7 @@ dev = [
 
 [tool.coverage.run]
 branch = true
-source = ["mydrop", "dropconfig"]
+source = ["mydrop", "dropconfig", "storage"]
 
 [tool.coverage.report]
 fail_under = 90

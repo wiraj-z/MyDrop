@@ -1,4 +1,6 @@
 import errno
+import hashlib
+import zipfile
 import io
 import json
 import socket
@@ -29,10 +31,10 @@ class Transfers(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(self.server.shutdown)
 
-    def request(self, method, name, body=None, key=None):
+    def request(self, method, name, body=None, key=None, headers=None):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
         try:
-            conn.request(method, f"/{key or self.server.key}/{name}", body)
+            conn.request(method, f"/{key or self.server.key}/{name}", body, headers or {})
             response = conn.getresponse()
             return response.status, response.read()
         finally:
@@ -128,6 +130,56 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.request("GET", ".hidden")[0], 404)
         self.assertEqual(self.request("PUT", ".hidden", b"secret")[0], 404)
         self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"], [])
+
+    def send_part(self, offset, data, total=6, name="movie", **extra):
+        headers = {"Upload-Id": "a"*32, "Upload-Length": str(total), "Upload-Offset": str(offset),
+                   "Upload-SHA256": hashlib.sha256(data).hexdigest(), **extra}
+        return self.request("PUT", name, data, headers=headers)[0]
+
+    def test_verified_retry_and_duplicate_ack(self):
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        self.assertEqual(self.request("GET", "movie")[0], 404)
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        self.assertEqual(self.send_part(3, b"xyz", **{"Upload-SHA256": "bad"}), 422)
+        self.assertEqual(self.send_part(3, b"def"), 201)
+        self.assertEqual(self.send_part(3, b"def"), 201)
+        self.assertEqual(self.request("GET", "movie"), (200, b"abcdef"))
+        self.assertEqual(len(list(self.folder.iterdir())), 1)
+
+    def test_cancel_and_conflicts(self):
+        self.assertEqual(self.send_part(0, b"a", total=11), 413)
+        self.assertEqual(self.send_part(0, b"a", total=0), 400)
+        self.assertEqual(self.send_part(0, b"a"), 204)
+        self.assertEqual(self.send_part(2, b"a"), 409)
+        self.assertEqual(self.send_part(1, b"a", name="other"), 409)
+        self.assertEqual(self.request("DELETE", "_app/partial", headers={"Upload-Id": "a"*32})[0], 204)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertEqual(self.send_part(0, b"", total=0), 201)
+
+    def test_folder_privacy_zip_and_preview(self):
+        self.assertEqual(self.request("PUT", "dir/pic.jpg", b"image")[0], 404)
+        self.server.settings = replace(self.settings, folders=True)
+        self.assertEqual(self.request("PUT", "dir/pic.jpg", b"image")[0], 201)
+        self.assertEqual(self.request("GET", "dir/pic.jpg?preview"), (200, b"image"))
+        self.assertEqual(self.request("PUT", "dir/../bad", b"x")[0], 404)
+        (self.folder / "dir/.secret").touch()
+        self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"][0]["preview"], "image/jpeg")
+        status, data = self.request("GET", "_app/all.zip")
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertEqual(archive.namelist(), ["dir/pic.jpg"])
+            self.assertEqual(archive.read("dir/pic.jpg"), b"image")
+
+    def test_download_ranges(self):
+        (self.folder / "file").write_bytes(b"abcdef")
+        for header, data in [("1-3", b"bcd"), ("3-", b"def"), ("-2", b"ef"), ("4-99", b"ef")]:
+            self.assertEqual(self.request("GET", "file", headers={"Range": "bytes="+header}), (206, data))
+        for header in ["bytes=99-", "bytes=2-1", "invalid"]:
+            self.assertEqual(self.request("GET", "file", headers={"Range": header})[0], 416)
+
+    def test_second_server_does_not_overcommit_space(self):
+        with MyDropServer(self.settings) as second, second.transfers.writer:
+            self.assertEqual(self.request("PUT", "file", b"abc")[0], 503)
 
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)

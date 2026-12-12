@@ -2,6 +2,9 @@
 
 import errno
 import json
+import re
+import zipfile
+from filelock import Timeout as LockTimeout
 import os
 import secrets
 import shutil
@@ -24,39 +27,11 @@ ASSETS = {
 }
 
 
-def commit_upload(folder, tmp_path, name):
-    """Move tmp_path into folder under name without ever overwriting a file."""
-    src = Path(name)
-    n = 0
-    while True:
-        candidate = folder / (name if n == 0 else f"{src.stem} ({n}){src.suffix}")
-        try:
-            os.link(tmp_path, candidate)  # atomic, fails if candidate exists
-            return candidate
-        except FileExistsError:
-            n += 1
-        except OSError as exc:
-            if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EXDEV):
-                raise
-            # Filesystem without hard links: claim the name, then swap in.
-            try:
-                fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-            except FileExistsError:
-                n += 1
-                continue
-            os.close(fd)
-            try:
-                os.replace(tmp_path, candidate)
-            except OSError:
-                candidate.unlink(missing_ok=True)
-                raise
-            return candidate
+from storage import Transfers, commit_upload, receive_chunk, byte_range, shared_files, safe_path
 
 
-def valid_name(name):
-    return (name not in {"", ".", ".."} and not name.startswith(".")
-            and not any(c in name for c in "/\\\x00:")
-            and not Path(name).drive)
+PREVIEWS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+            ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm"}
 
 
 class MyDropServer(ThreadingHTTPServer):
@@ -69,6 +44,7 @@ class MyDropServer(ThreadingHTTPServer):
         self._lock = threading.Lock()
         self._reserved = 0
         settings.folder.mkdir(parents=True, exist_ok=True)
+        self.transfers = Transfers(settings.folder)
         self.capacity = threading.BoundedSemaphore(settings.connections)
         self.uploads = threading.BoundedSemaphore(settings.uploads)
         self.last_active = time.monotonic()
@@ -81,6 +57,10 @@ class MyDropServer(ThreadingHTTPServer):
             self.tls.load_cert_chain(settings.cert, settings.key)
         host = local_ip() if settings.host == "auto" else settings.host
         super().__init__((host, settings.port), Handler)
+
+    def server_close(self):
+        super().server_close()
+        self.transfers.close()
 
     def process_request(self, request, client_address):
         if not self.capacity.acquire(blocking=False):
@@ -220,17 +200,16 @@ class Handler(BaseHTTPRequestHandler):
         settings = self.server.settings
         files = []
         try:
-            for path in (() if settings.mode == "receive" else settings.folder.iterdir()):
-                if valid_name(path.name) and path.is_file(follow_symlinks=False):
-                    try:
-                        info = path.stat(follow_symlinks=False)
-                    except FileNotFoundError:
-                        continue
-                    files.append(dict(name=path.name, size=info.st_size, modified=info.st_mtime))
+            for name, path in (() if settings.mode == "receive" else shared_files(settings)):
+                with suppress(FileNotFoundError):
+                    info = path.stat(follow_symlinks=False)
+                    files.append(dict(name=name, size=info.st_size, modified=info.st_mtime,
+                                      preview=PREVIEWS.get(path.suffix.lower())))
         except OSError:
             return self.send_error(500)
         files.sort(key=lambda item: item["modified"], reverse=True)
-        data = dict(mode=settings.mode, files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
+        data = dict(folders=settings.folders, chunkBytes=settings.chunk_bytes, parallel=settings.uploads,
+                    mode=settings.mode, files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
         self.respond(json.dumps(data).encode(), "application/json")
 
     def do_GET(self):
@@ -250,40 +229,121 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.settings.mode == "receive":
             return self.send_error(403)
         name = unquote(route)
-        if not valid_name(name):
-            return self.send_error(404)
-        path = self.server.settings.folder / name
+        settings = self.server.settings
+        if route == "_app/all.zip":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="MyDrop.zip"')
+            self.end_headers()
+            with suppress(ConnectionError, TimeoutError), zipfile.ZipFile(self.wfile, "w", strict_timestamps=False) as archive:
+                for filename, file in shared_files(settings):
+                    with suppress(FileNotFoundError):
+                        archive.write(file, filename)
+            return
+        path = safe_path(settings, name)
         try:
-            if not path.is_file(follow_symlinks=False):
+            if not path or not path.is_file(follow_symlinks=False):
                 return self.send_error(404)
             src = path.open("rb")
         except OSError:
             return self.send_error(404)
         with src, suppress(ConnectionError, TimeoutError):
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(name))
-            self.send_header("Content-Length", str(os.fstat(src.fileno()).st_size))
+            size = os.fstat(src.fileno()).st_size
+            header = self.headers.get("Range")
+            try:
+                start, stop = byte_range(header, size)
+            except ValueError:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.end_headers()
+                return
+            self.send_response(206 if header else 200)
+            self.send_header("Accept-Ranges", "bytes")
+            if header:
+                self.send_header("Content-Range", f"bytes {start}-{stop - 1}/{size}")
+            mime = PREVIEWS.get(path.suffix.lower()) if self.path.endswith("?preview") else None
+            self.send_header("Content-Type", mime or "application/octet-stream")
+            if not mime:
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(path.name))
+            self.send_header("Content-Length", str(stop - start))
             self.end_headers()
-            shutil.copyfileobj(src, self.wfile)
+            src.seek(start)
+            while start < stop:
+                data = src.read(min(stop - start, shutil.COPY_BUFSIZE))
+                if not data:
+                    break
+                self.wfile.write(data)
+                start += len(data)
+
+    def do_DELETE(self):
+        route = self.route()
+        if route is None:
+            return
+        if route != "_app/partial":
+            return self.send_error(404)
+        self.server.transfers.discard(self.headers.get("Upload-Id"))
+        self.send_response(204)
+        self.end_headers()
+
+    def receive_part(self, path, size, uid):
+        settings = self.server.settings
+        try:
+            total = int(self.headers["Upload-Length"])
+            offset = int(self.headers["Upload-Offset"])
+        except (ValueError, TypeError):
+            return self.send_error(400)
+        if (not re.fullmatch("[0-9a-f]{32}", uid) or offset < 0 or offset + size > total
+                or size > settings.chunk_bytes or (total and not size)):
+            return self.send_error(400)
+        if settings.max_bytes is not None and total > settings.max_bytes:
+            return self.send_error(413)
+        transfer = self.server.transfers.get(uid, path, total)
+        with transfer.lock:
+            if transfer.name != path or transfer.total != total:
+                return self.send_error(409)
+            if transfer.saved or offset < transfer.offset:
+                # Consume repeated bytes before replying to a lost acknowledgement.
+                if len(self.rfile.read(size)) != size:
+                    return self.send_error(400)
+            elif offset != transfer.offset:
+                return self.send_error(409)
+            else:
+                with self.server.reserve(total - offset):
+                    result = receive_chunk(self.rfile, transfer, size, self.headers.get("Upload-SHA256"))
+                if result != 204:
+                    return self.send_error(result)
+            if not transfer.saved and transfer.offset == total:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                transfer.saved = commit_upload(path.parent, transfer.path, path.name)
+                transfer.path.unlink(missing_ok=True)
+            self.send_response(201 if transfer.saved else 204)
+            self.send_header("Upload-Offset", str(transfer.offset))
+            if transfer.saved:
+                self.send_header("Location", quote(transfer.saved.relative_to(settings.folder).as_posix()))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
 
     def do_PUT(self):
         route = self.route()
         if route is None:
             return
         name = unquote(route)
-        if not valid_name(name):
+        path = safe_path(self.server.settings, name)
+        if not path:
             return self.send_error(404)
         if self.server.settings.mode == "send":
             return self.send_error(403)
         if not self.server.uploads.acquire(blocking=False):
             return self.send_error(503)
         try:
-            self.receive(name)
+            with self.server.transfers.writer:
+                self.receive(path)
+        except LockTimeout:
+            self.send_error(503)
         finally:
             self.server.uploads.release()
 
-    def receive(self, name):
+    def receive(self, path):
         lengths = self.headers.get_all("Content-Length")
         if not lengths:
             return self.send_error(411)
@@ -298,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
         if settings.max_bytes is not None and size > settings.max_bytes:
             return self.send_error(413)
         try:
+            if "Upload-Id" in self.headers:
+                return self.receive_part(path, size, self.headers["Upload-Id"])
             with self.server.reserve(size) as written:
                 # Only remove our own temporary file. Other servers may use this folder.
                 out = tempfile.NamedTemporaryFile(
@@ -314,7 +376,8 @@ class Handler(BaseHTTPRequestHandler):
                             out.write(chunk)
                             written(len(chunk))
                             remaining -= len(chunk)
-                    saved = commit_upload(settings.folder, tmp_path, name)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    saved = commit_upload(path.parent, tmp_path, path.name)
                 finally:
                     tmp_path.unlink(missing_ok=True)
         except TimeoutError:
@@ -324,7 +387,7 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as exc:
             return self.send_error(507 if exc.errno in (errno.ENOSPC, errno.EDQUOT) else 500)
         self.send_response(201)
-        self.send_header("Location", quote(saved.name))
+        self.send_header("Location", quote(saved.relative_to(settings.folder).as_posix()))
         self.send_header("Content-Length", "0")
         self.end_headers()
 

@@ -18,6 +18,8 @@ class Settings:
     expire: float = 1800
     approve: bool = False
     verbose: bool = False
+    folders: bool = False
+    chunk_bytes: int = 4194304
     mode: str = "both"
     cert: Path | None = None
     key: Path | None = None
@@ -48,10 +50,12 @@ def parse_args(argv=None):
                         help="Allow both directions, downloads only (send), or uploads only (receive)")
     parser.add_argument("--cert", type=Path, help="TLS certificate chain in PEM format")
     parser.add_argument("--key", type=Path, help="TLS private key in PEM format")
+    parser.add_argument("--folders", action="store_true", help="Share subfolders and allow folder uploads")
+    parser.add_argument("--chunk-bytes", type=int, default=defaults.chunk_bytes, help="Browser upload chunk size")
     args = parser.parse_args(argv)
     if bool(args.cert) != bool(args.key):
         parser.error("provide both --cert and --key for HTTPS")
-    if min(args.connections, args.uploads) < 1:
+    if min(args.connections, args.uploads, args.chunk_bytes) < 1:
         parser.error("connection and upload limits must be positive")
     if not math.isfinite(args.expire) or args.expire < 0:
         parser.error("expiry must be nonnegative and finite")
