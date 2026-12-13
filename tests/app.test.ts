@@ -5,7 +5,7 @@ const html = readFileSync("static/index.html", "utf8");
 const fetchList = vi.fn<typeof fetch>();
 const sample = { name: "<img> #猫.txt", size: 1_500_000, modified: 1700000000 };
 const listing = (files: typeof sample[] = [], maxBytes: number | null = null, refresh = 0) =>
-  Response.json({ files, maxBytes, refresh });
+  Response.json({ files, maxBytes, refresh, parallel: 1, chunkBytes: 1024, mode: "both" });
 
 function element<T extends HTMLElement = HTMLElement>(selector: string): T {
   const node = document.querySelector<T>(selector);
@@ -17,6 +17,11 @@ function element<T extends HTMLElement = HTMLElement>(selector: string): T {
 class Upload {
   static requests: Upload[] = [];
   open = vi.fn();
+  setRequestHeader = vi.fn();
+  getResponseHeader = vi.fn();
+  onabort = () => {};
+  onloadend = () => {};
+  abort = () => this.onabort();
   upload = { onprogress: (_event: ProgressEvent) => {} };
   onload = () => {};
   onerror = () => {};
@@ -27,6 +32,7 @@ class Upload {
     this.status = status;
     if (status) this.onload();
     else this.onerror();
+    this.onloadend();
   }
 }
 
@@ -221,4 +227,64 @@ test("empty picker and drop events do not start transfers", async () => {
   await settle();
   expect(Upload.requests).toHaveLength(0);
   expect(element("#transfers").hidden).toBe(true);
+});
+
+test("uploads chunks in parallel across files and retries at the verified offset", async () => {
+  fetchList.mockImplementation(async () => Response.json({
+    files: [], maxBytes: null, refresh: 0, parallel: 2, chunkBytes: 3, folders: true, mode: "receive",
+  }));
+  element("#refresh").click();
+  await settle();
+  element("#folderButton").click();
+  expect(element("#library").hidden).toBe(true);
+  const file = new File(["abcdef"], "photo");
+  Object.defineProperty(file, "webkitRelativePath", { value: "album/photo" });
+  select(file, new File(["a"], "second"));
+  await settle();
+  expect(Upload.requests).toHaveLength(2);
+  const first = Upload.requests[0]!;
+  expect(first.open).toHaveBeenCalledWith("PUT", "album%2Fphoto");
+  expect(first.setRequestHeader).toHaveBeenCalledWith("Upload-SHA256",
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  first.getResponseHeader.mockReturnValue("3");
+  first.finish(204);
+  Upload.requests[1]!.finish(201);
+  await settle();
+  Upload.requests[2]!.finish(0);
+  await settle();
+  element(".failed button").click();
+  await settle();
+  const retry = Upload.requests[3]!;
+  expect(retry.setRequestHeader).toHaveBeenCalledWith("Upload-Offset", "3");
+  expect(retry.setRequestHeader.mock.calls[0]).toEqual(first.setRequestHeader.mock.calls[0]);
+  retry.getResponseHeader.mockReturnValue("album/photo%20(1)");
+  retry.finish(201);
+  await settle();
+  expect(element("#history").textContent).toContain("album/photo (1)");
+});
+
+test("cancel stops active and queued uploads and requests cleanup", async () => {
+  select(new File(["a"], "one"), new File(["b"], "two"));
+  await settle();
+  element("#queue li:last-child button").click();
+  element("#queue button").click();
+  await settle();
+  expect(Upload.requests).toHaveLength(1);
+  expect(element("#transfers").hidden).toBe(true);
+  expect(fetchList).toHaveBeenCalledWith("_app/partial", expect.objectContaining({method: "DELETE"}));
+});
+
+test("expired sessions stop refreshing", async () => {
+  fetchList.mockResolvedValueOnce(new Response(null, {status: 410}));
+  element("#refresh").click();
+  await settle();
+  expect(element("#connection").textContent).toBe("Expired");
+});
+
+test("rejects a stale acknowledgement", async () => {
+  select(new File(["a"], "one"));
+  await settle();
+  Upload.requests[0]!.finish(204);
+  await settle();
+  expect(element(".failed").textContent).toContain("Invalid upload offset");
 });

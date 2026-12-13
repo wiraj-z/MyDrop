@@ -25,11 +25,14 @@
       <span id="limit">Select one or more files to share</span>
       <span class="choose">Choose files</span>
     </label>
+    <input type="file" multiple webkitdirectory id="folder" hidden aria-label="Folder">
+    <button id="folderButton" hidden>Choose folder</button>
     <section id="transfers" hidden>
       <h2>Transfers</h2>
       <ul id="queue" aria-live="polite"></ul>
     </section>
-    <section>
+    <details id="completed" hidden><summary>Completed uploads</summary><ul id="history"></ul></details>
+    <section id="library">
       <div class="heading">
         <h2>Shared files</h2>
         <span id="count"></span>

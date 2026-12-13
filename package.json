@@ -2,18 +2,24 @@
   "name": "mydrop",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc --noEmit && esbuild static/app.ts --bundle --format=esm --target=es2022 --outfile=dist/app.js",
     "check": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:client": "vitest run --coverage",
     "test:server": "uv run --locked coverage run -m unittest && uv run --locked coverage report",
     "test": "npm run check && npm run build && npm run test:client && npm run test:server"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.6",
     "@vitest/coverage-v8": "^5.1.1",
+    "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
     "typescript": "^5.9.3",
     "vitest": "^5.1.1"
   },
-  "type": "module"
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "^2.5.1"
+  }
 }
