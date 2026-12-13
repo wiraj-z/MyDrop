@@ -1,12 +1,12 @@
 import errno
 import hashlib
-import zipfile
 import io
 import json
 import socket
 import tempfile
 import threading
 import unittest
+import zipfile
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from http.client import HTTPConnection
@@ -22,8 +22,13 @@ class Transfers(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.folder = Path(temp.name)
-        self.settings = Settings(folder=self.folder, host="127.0.0.1", max_bytes=10,
-                                 reserve_bytes=5, timeout=0.5)
+        self.settings = Settings(
+            folder=self.folder,
+            host="127.0.0.1",
+            max_bytes=10,
+            reserve_bytes=5,
+            timeout=0.5,
+        )
         self.server = MyDropServer(self.settings)
         self.addCleanup(self.server.server_close)
         thread = threading.Thread(target=self.server.serve_forever, args=(0.01,))
@@ -34,7 +39,9 @@ class Transfers(unittest.TestCase):
     def request(self, method, name, body=None, key=None, headers=None):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
         try:
-            conn.request(method, f"/{key or self.server.key}/{name}", body, headers or {})
+            conn.request(
+                method, f"/{key or self.server.key}/{name}", body, headers or {}
+            )
             response = conn.getresponse()
             return response.status, response.read()
         finally:
@@ -106,7 +113,9 @@ class Transfers(unittest.TestCase):
                 self.assertEqual(response.status, 303)
                 cookie = response.getheader("Set-Cookie").split(";")[0]
             self.assertEqual(self.request("POST", "", form)[0], 403)
-            conn.request("GET", f"/{self.server.key}/_app/files", headers={"Cookie": cookie})
+            conn.request(
+                "GET", f"/{self.server.key}/_app/files", headers={"Cookie": cookie}
+            )
             with conn.getresponse() as response:
                 self.assertEqual(response.status, 200)
                 response.read()
@@ -132,8 +141,13 @@ class Transfers(unittest.TestCase):
         self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"], [])
 
     def send_part(self, offset, data, total=6, name="movie", **extra):
-        headers = {"Upload-Id": "a"*32, "Upload-Length": str(total), "Upload-Offset": str(offset),
-                   "Upload-SHA256": hashlib.sha256(data).hexdigest(), **extra}
+        headers = {
+            "Upload-Id": "a" * 32,
+            "Upload-Length": str(total),
+            "Upload-Offset": str(offset),
+            "Upload-SHA256": hashlib.sha256(data).hexdigest(),
+            **extra,
+        }
         return self.request("PUT", name, data, headers=headers)[0]
 
     def test_verified_retry_and_duplicate_ack(self):
@@ -152,7 +166,10 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.send_part(0, b"a"), 204)
         self.assertEqual(self.send_part(2, b"a"), 409)
         self.assertEqual(self.send_part(1, b"a", name="other"), 409)
-        self.assertEqual(self.request("DELETE", "_app/partial", headers={"Upload-Id": "a"*32})[0], 204)
+        self.assertEqual(
+            self.request("DELETE", "_app/partial", headers={"Upload-Id": "a" * 32})[0],
+            204,
+        )
         self.assertEqual(list(self.folder.iterdir()), [])
         self.assertEqual(self.send_part(0, b"", total=0), 201)
 
@@ -163,7 +180,10 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.request("GET", "dir/pic.jpg?preview"), (200, b"image"))
         self.assertEqual(self.request("PUT", "dir/../bad", b"x")[0], 404)
         (self.folder / "dir/.secret").touch()
-        self.assertEqual(json.loads(self.request("GET", "_app/files")[1])["files"][0]["preview"], "image/jpeg")
+        self.assertEqual(
+            json.loads(self.request("GET", "_app/files")[1])["files"][0]["preview"],
+            "image/jpeg",
+        )
         status, data = self.request("GET", "_app/all.zip")
         self.assertEqual(status, 200)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -172,14 +192,43 @@ class Transfers(unittest.TestCase):
 
     def test_download_ranges(self):
         (self.folder / "file").write_bytes(b"abcdef")
-        for header, data in [("1-3", b"bcd"), ("3-", b"def"), ("-2", b"ef"), ("4-99", b"ef")]:
-            self.assertEqual(self.request("GET", "file", headers={"Range": "bytes="+header}), (206, data))
+        for header, data in [
+            ("1-3", b"bcd"),
+            ("3-", b"def"),
+            ("-2", b"ef"),
+            ("4-99", b"ef"),
+        ]:
+            self.assertEqual(
+                self.request("GET", "file", headers={"Range": "bytes=" + header}),
+                (206, data),
+            )
         for header in ["bytes=99-", "bytes=2-1", "invalid"]:
-            self.assertEqual(self.request("GET", "file", headers={"Range": header})[0], 416)
+            self.assertEqual(
+                self.request("GET", "file", headers={"Range": header})[0], 416
+            )
 
     def test_second_server_does_not_overcommit_space(self):
         with MyDropServer(self.settings) as second, second.transfers.writer:
             self.assertEqual(self.request("PUT", "file", b"abc")[0], 503)
+
+    def test_live_updates(self):
+        self.server.settings = replace(self.settings, refresh=0.1)
+        conn = HTTPConnection(*self.server.server_address, timeout=4)
+        self.addCleanup(conn.close)
+        conn.request("GET", f"/{self.server.key}/_app/events")
+        with conn.getresponse() as events:
+            self.assertEqual(events.readline(), b"data: 0\n")
+            self.assertEqual(events.readline(), b"\n")
+            self.assertEqual(events.readline(), b": heartbeat\n")
+            (self.folder / "change").touch()
+            for _ in range(50):
+                if events.readline().startswith(b"data: "):
+                    break
+            else:
+                self.fail("missing update")
+            self.assertGreater(
+                json.loads(self.request("GET", "_app/files")[1])["version"], 0
+            )
 
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)
@@ -191,8 +240,12 @@ class Transfers(unittest.TestCase):
 
     def test_interrupted_or_stalled(self):
         for shutdown, status in [(True, b"400"), (False, b"408")]:
-            with socket.create_connection(self.server.server_address, timeout=3) as conn:
-                conn.sendall(f"PUT /{self.server.key}/file HTTP/1.0\r\nContent-Length: 5\r\n\r\na".encode())
+            with socket.create_connection(
+                self.server.server_address, timeout=3
+            ) as conn:
+                conn.sendall(
+                    f"PUT /{self.server.key}/file HTTP/1.0\r\nContent-Length: 5\r\n\r\na".encode()
+                )
                 if shutdown:
                     conn.shutdown(socket.SHUT_WR)
                 with conn.makefile("rb") as stream:
@@ -200,7 +253,12 @@ class Transfers(unittest.TestCase):
             self.assertEqual(list(self.folder.iterdir()), [])
 
     def test_invalid_upload_headers_leave_no_files(self):
-        for lengths, expected in [([], 411), (["-1"], 400), (["1", "2"], 400), (["abc"], 400)]:
+        for lengths, expected in [
+            ([], 411),
+            (["-1"], 400),
+            (["1", "2"], 400),
+            (["abc"], 400),
+        ]:
             with self.subTest(lengths=lengths):
                 conn = HTTPConnection(*self.server.server_address, timeout=3)
                 try:
@@ -242,8 +300,10 @@ class Transfers(unittest.TestCase):
         try:
             conn.request("GET", f"/{self.server.key}/{name}?download")
             with conn.getresponse() as response:
-                self.assertEqual(response.getheader("Content-Disposition"),
-                                 "attachment; filename*=UTF-8''" + name)
+                self.assertEqual(
+                    response.getheader("Content-Disposition"),
+                    "attachment; filename*=UTF-8''" + name,
+                )
                 self.assertEqual(response.getheader("Cache-Control"), "no-store")
                 self.assertEqual(response.getheader("Content-Length"), "5")
                 self.assertEqual(response.read(), b"hello")
@@ -253,19 +313,52 @@ class Transfers(unittest.TestCase):
 
 class Startup(unittest.TestCase):
     def test_configuration(self):
-        settings = Settings(folder=Path.cwd(), host="127.0.0.1", port=9000, timeout=0.5,
-                            max_bytes=10, reserve_bytes=5, refresh=0)
-        args = parse_args(["--folder", ".", "--host", settings.host, "--port", "9000", "--refresh", "0",
-                           "--timeout", "0.5", "--max-bytes", "10", "--reserve-bytes", "5"])
+        settings = Settings(
+            folder=Path.cwd(),
+            host="127.0.0.1",
+            port=9000,
+            timeout=0.5,
+            max_bytes=10,
+            reserve_bytes=5,
+            refresh=0,
+        )
+        args = parse_args(
+            [
+                "--folder",
+                ".",
+                "--host",
+                settings.host,
+                "--port",
+                "9000",
+                "--refresh",
+                "0",
+                "--timeout",
+                "0.5",
+                "--max-bytes",
+                "10",
+                "--reserve-bytes",
+                "5",
+            ]
+        )
         self.assertEqual(args, settings)
 
     def test_invalid_configuration(self):
         for option, value in [
-            ("--connections", "0"), ("--cert", "cert.pem"), ("--expire", "nan"), ("--port", "65536"), ("--timeout", "0"), ("--timeout", "nan"),
-            ("--refresh", "-1"), ("--refresh", "inf"), ("--max-bytes", "-1"),
+            ("--connections", "0"),
+            ("--cert", "cert.pem"),
+            ("--expire", "nan"),
+            ("--port", "65536"),
+            ("--timeout", "0"),
+            ("--timeout", "nan"),
+            ("--refresh", "-1"),
+            ("--refresh", "inf"),
+            ("--max-bytes", "-1"),
             ("--reserve-bytes", "-1"),
         ]:
-            with self.subTest(option=option, value=value), redirect_stderr(io.StringIO()):
+            with (
+                self.subTest(option=option, value=value),
+                redirect_stderr(io.StringIO()),
+            ):
                 with self.assertRaises(SystemExit) as error:
                     parse_args([option, value])
                 self.assertEqual(error.exception.code, 2)
@@ -305,6 +398,9 @@ class Startup(unittest.TestCase):
             self.assertIn("Type the address", output.getvalue())
 
     def test_missing_assets_explain_build_before_binding(self):
-        with patch("sys.argv", ["mydrop.py"]), patch.object(Path, "is_file", return_value=False):
+        with (
+            patch("sys.argv", ["mydrop.py"]),
+            patch.object(Path, "is_file", return_value=False),
+        ):
             with self.assertRaisesRegex(SystemExit, "npm run build"):
                 main()

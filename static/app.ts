@@ -14,6 +14,7 @@ interface SharedFile {
 }
 
 interface Listing {
+  version: number;
   files: SharedFile[];
   mode: "send" | "receive" | "both";
   parallel: number;
@@ -46,17 +47,73 @@ function bytes(value: number): string {
   return number.format(value) + " " + units[index];
 }
 
-function render(list: SharedFile[]): void {
+const search = required<HTMLInputElement>("#search");
+const sort = required<HTMLSelectElement>("#sort");
+const more = required("#more");
+const dialog = required<HTMLDialogElement>("#preview");
+const pageSize = Number(more.dataset.pageSize);
+let visible = pageSize;
+
+function render(): void {
+  const term = search.value.toLocaleLowerCase();
+  const list = settings.files.filter(file => file.name.toLocaleLowerCase().includes(term));
+  if (sort.value === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  if (sort.value === "size") list.sort((a, b) => b.size - a.size);
   const fragment = document.createDocumentFragment();
-  for (const file of list) {
+  for (const file of list.slice(0, visible)) {
     const row = item.content.cloneNode(true) as DocumentFragment;
-    row.querySelector("a")!.href = encodeURIComponent(file.name);
-    row.querySelector("b")!.textContent = file.name;
-    row.querySelector("small")!.textContent = bytes(file.size) + " · " + date.format(file.modified * 1000);
+    const url = encodeURIComponent(file.name);
+    required<HTMLAnchorElement>("a", row).href = url;
+    required("b", row).textContent = file.name;
+    required("small", row).textContent = bytes(file.size) + " · " + date.format(file.modified * 1000);
+    if (file.preview) {
+      const preview = button("Preview", () => {
+        const media = document.createElement(file.preview?.startsWith("video/") ? "video" : "img");
+        if (media instanceof HTMLVideoElement) media.controls = true;
+        else media.alt = file.name;
+        media.src = url + "?preview";
+        required("#media").replaceChildren(media);
+        dialog.showModal();
+      });
+      preview.setAttribute("aria-label", "Preview " + file.name);
+      required("li", row).append(preview);
+    }
     fragment.append(row);
   }
   files.replaceChildren(fragment);
   required("#count").textContent = number.format(list.length);
+  more.hidden = list.length <= visible;
+  required("#tools").hidden = !settings.files.length;
+  message.hidden = list.length !== 0;
+  message.textContent = term ? "No matching files" : "No shared files yet";
+}
+
+search.oninput = sort.onchange = () => { visible = pageSize; render(); };
+more.onclick = () => { visible += pageSize; render(); };
+dialog.onclose = () => required("#media").replaceChildren();
+const theme = required("#theme");
+theme.onclick = () => {
+  const dark = getComputedStyle(document.documentElement).colorScheme;
+  const isDark = dark === "dark" || (dark !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+  document.documentElement.style.colorScheme = isDark ? "light" : "dark";
+  theme.textContent = isDark ? "Dark mode" : "Light mode";
+};
+
+let events: EventSource | undefined;
+function disconnect(): void {
+  events?.close();
+  events = undefined;
+}
+function subscribe(): void {
+  if (events || !window.EventSource || !refreshSeconds || document.hidden) return;
+  events = new EventSource("_app/events");
+  events.onmessage = event => {
+    if (Number(event.data) !== settings.version) void refresh();
+  };
+  events.onerror = () => {
+    disconnect();
+    timer = window.setTimeout(refresh, refreshSeconds * 1000);
+  };
 }
 
 let lastList: string | undefined;
@@ -76,6 +133,7 @@ async function refresh(): Promise<void> {
   try {
     const response = await fetch("_app/files", { signal: controller.signal });
     if (response.status === 410) {
+      disconnect();
       refreshSeconds = 0;
       connection.textContent = "Expired";
       connection.className = "offline";
@@ -93,20 +151,21 @@ async function refresh(): Promise<void> {
     maxBytes = data.maxBytes;
     limit.textContent = maxBytes === null ? defaultHint : "Up to " + bytes(maxBytes) + " per file";
     const snapshot = JSON.stringify(data.files);
-    if (lastList !== snapshot) render(data.files);
+    if (lastList !== snapshot || connection.className === "offline") render();
+    subscribe();
     lastList = snapshot;
-    message.hidden = data.files.length !== 0;
-    message.textContent = "No shared files yet";
+
     connection.textContent = "Connected";
     connection.className = "online";
   } catch {
     if (controller.signal.aborted) return;
+    disconnect();
     connection.textContent = "Offline";
     connection.className = "offline";
     message.hidden = false;
     message.textContent = "Couldn’t update the list. Check your Wi-Fi and refresh.";
   } finally {
-    if (!controller.signal.aborted && refreshSeconds > 0 && !document.hidden) {
+    if (!events && !controller.signal.aborted && refreshSeconds > 0 && !document.hidden) {
       timer = window.setTimeout(refresh, refreshSeconds * 1000);
     }
   }
@@ -215,7 +274,7 @@ drop.ondrop = event => {
 };
 required<HTMLButtonElement>("#refresh").onclick = refresh;
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) window.clearTimeout(timer);
+  if (document.hidden) { disconnect(); window.clearTimeout(timer); }
   else void refresh();
 });
 window.addEventListener("online", refresh);

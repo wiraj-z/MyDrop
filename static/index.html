@@ -13,6 +13,7 @@
       <path d="m6 13 10-9 10 9M16 4v16M5 20v5q0 2 2 2h18q2 0 2-2v-5"/>
     </svg>
     <h1>MyDrop</h1>
+    <button id="theme">Theme</button>
     <span id="connection" role="status">Connecting</span>
   </header>
   <main>
@@ -40,10 +41,24 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg>
         </button>
       </div>
+      <div id="tools" hidden>
+        <input type="search" id="search" aria-label="Search files" placeholder="Search files">
+        <select id="sort" aria-label="Sort files">
+          <option value="date">Newest</option>
+          <option value="name">Name</option>
+          <option value="size">Largest</option>
+        </select>
+        <a href="_app/all.zip" download>Download all (ZIP)</a>
+      </div>
       <p id="message" role="status">Loading files…</p>
       <ul id="files"></ul>
+      <button id="more" data-page-size="50" hidden>Show more</button>
     </section>
   </main>
+  <dialog id="preview" aria-label="File preview">
+    <form method="dialog"><button>Close</button></form>
+    <div id="media"></div>
+  </dialog>
   <template id="item">
     <li><a download>
       <svg class="file" viewBox="0 0 24 24" aria-hidden="true">

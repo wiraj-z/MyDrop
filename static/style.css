@@ -56,3 +56,19 @@ progress { width: 100%; accent-color: var(--accent); }
 details { margin-top: 1rem; }
 summary { cursor: pointer; color: var(--accent); }
 #history li { padding: .75rem; overflow-wrap: anywhere; }
+#tools, #files li { display: flex; align-items: center; }
+#tools { flex-wrap: wrap; gap: .5rem; margin: .5rem 0; }
+#tools a { font-size: .9rem; padding: .5rem; }
+#search, #sort { color: inherit; background: var(--card); padding: .65rem; border: 1px solid var(--line); border-radius: .65rem; font: inherit; }
+#search { flex: 1; min-width: 7rem; width: 40%; }
+#files a { flex: 1; min-width: 0; }
+#preview { background: var(--card); color: var(--ink); border: none; border-radius: 1rem; }
+#preview::backdrop { background: rgb(0 0 0 / .65); }
+#preview form { text-align: right; }
+#media :is(img, video) { display: block; max-width: 80vw; max-height: 75vh; }
+header { flex-wrap: wrap; }
+@media (width < 28rem) {
+  header { gap: .45rem; }
+  #theme { padding: .45rem; }
+  #files .file { display: none; }
+}

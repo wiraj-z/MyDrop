@@ -2,23 +2,25 @@
 
 import errno
 import json
-import re
-import zipfile
-from filelock import Timeout as LockTimeout
 import os
+import re
 import secrets
 import shutil
 import socket
 import ssl
-import time
-from http.cookies import SimpleCookie
 import tempfile
 import threading
+import time
+import zipfile
 from contextlib import contextmanager, suppress
-from dropconfig import ROOT, Settings, parse_args
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote
+
+from filelock import Timeout as LockTimeout
+
+from dropconfig import ROOT, Settings, parse_args
 
 ASSETS = {
     "": (ROOT / "static/index.html", "text/html; charset=utf-8"),
@@ -27,11 +29,24 @@ ASSETS = {
 }
 
 
-from storage import Transfers, commit_upload, receive_chunk, byte_range, shared_files, safe_path
+from storage import (
+    Transfers,
+    byte_range,
+    commit_upload,
+    receive_chunk,
+    safe_path,
+    shared_files,
+)
 
-
-PREVIEWS = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
-            ".webp": "image/webp", ".gif": "image/gif", ".mp4": "video/mp4", ".webm": "video/webm"}
+PREVIEWS = {
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+    ".gif": "image/gif",
+    ".mp4": "video/mp4",
+    ".webm": "video/webm",
+}
 
 
 class MyDropServer(ThreadingHTTPServer):
@@ -47,6 +62,13 @@ class MyDropServer(ThreadingHTTPServer):
         self.transfers = Transfers(settings.folder)
         self.capacity = threading.BoundedSemaphore(settings.connections)
         self.uploads = threading.BoundedSemaphore(settings.uploads)
+        self.events = threading.Condition()
+        self.stopping = threading.Event()
+        self.stream_slots = threading.BoundedSemaphore(settings.connections // 2)
+        self.peers = {}
+        self.version = 0
+        self.watcher = None
+        self.watch_failed = False
         self.last_active = time.monotonic()
         self.devices = {}
         self.approval_lock = threading.Lock()
@@ -58,7 +80,73 @@ class MyDropServer(ThreadingHTTPServer):
         host = local_ip() if settings.host == "auto" else settings.host
         super().__init__((host, settings.port), Handler)
 
+    def watch_folder(self):
+        from watchfiles import watch
+
+        try:
+            for changes in watch(
+                self.settings.folder,
+                stop_event=self.stopping,
+                recursive=self.settings.folders,
+                watch_filter=None,
+                debounce=250,
+                rust_timeout=500,
+            ):
+                if any(not Path(path).name.startswith(".") for _, path in changes):
+                    self.changed()
+        except OSError:
+            self.watch_failed = True
+            self.changed()
+
+    def changed(self):
+        with self.events:
+            self.version += 1
+            self.events.notify_all()
+
+    def stream(self, handler):
+        if not self.stream_slots.acquire(blocking=False):
+            return handler.send_error(503)
+        peer = handler.client_address[0]
+        with self.events:
+            if not self.watcher:
+                self.watcher = threading.Thread(target=self.watch_folder, daemon=True)
+                self.watcher.start()
+            self.peers[handler] = peer
+            if self.settings.verbose:
+                print("Connected browsers:", *self.peers.values())
+        try:
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.end_headers()
+            version = -1
+            while (
+                not self.stopping.is_set()
+                and not self.expired()
+                and not self.watch_failed
+            ):
+                with self.events:
+                    self.events.wait_for(
+                        lambda: version != self.version, timeout=self.settings.refresh
+                    )
+                    payload = (
+                        f"data: {self.version}\n\n"
+                        if version != self.version
+                        else ": heartbeat\n\n"
+                    )
+                    version = self.version
+                handler.wfile.write(payload.encode())
+        except ConnectionError, TimeoutError:
+            pass
+        finally:
+            with self.events:
+                del self.peers[handler]
+            self.stream_slots.release()
+
     def server_close(self):
+        self.stopping.set()
+        self.changed()
+        if self.watcher:
+            self.watcher.join()
         super().server_close()
         self.transfers.close()
 
@@ -79,14 +167,18 @@ class MyDropServer(ThreadingHTTPServer):
             self.capacity.release()
 
     def expired(self):
-        return self.settings.expire and time.monotonic() - self.last_active >= self.settings.expire
-
+        return (
+            self.settings.expire
+            and time.monotonic() - self.last_active >= self.settings.expire
+        )
 
     def get_request(self):
         conn, address = super().get_request()
         conn.settimeout(self.settings.timeout)
         if self.tls:
-            conn = self.tls.wrap_socket(conn, server_side=True, do_handshake_on_connect=False)
+            conn = self.tls.wrap_socket(
+                conn, server_side=True, do_handshake_on_connect=False
+            )
         return conn, address
 
     @contextmanager
@@ -130,7 +222,7 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 self.send_error(403, "Open the session page and request approval")
             return None
-        if route != "_app/files":
+        if route not in ("_app/files", "_app/events"):
             self.server.last_active = time.monotonic()
         return route
 
@@ -139,7 +231,10 @@ class Handler(BaseHTTPRequestHandler):
         cookies.load(self.headers.get("Cookie", ""))
         token = cookies.get("mydrop")
         if token and token.value in self.server.devices:
-            self.server.devices[token.value] = (self.client_address[0], time.monotonic())
+            self.server.devices[token.value] = (
+                self.client_address[0],
+                time.monotonic(),
+            )
             return True
         return False
 
@@ -152,13 +247,19 @@ class Handler(BaseHTTPRequestHandler):
             if len(pending) >= self.server.settings.connections:
                 pending.pop(next(iter(pending)))
             pending[challenge] = (code, time.monotonic())
-        print(f"Pair {self.client_address[0]} ({challenge[:6]}) with code {code}", flush=True)
-        self.respond(f"""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
+        print(
+            f"Pair {self.client_address[0]} ({challenge[:6]}) with code {code}",
+            flush=True,
+        )
+        self.respond(
+            f"""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
             <title>Pair with MyDrop</title><h1>Pair with MyDrop</h1>
             <p>Ask the computer owner for the code matching request {challenge[:6]}.</p>
             <form method=post><input type=hidden name=id value="{challenge}">
             <label>One-time code <input name=code required autocomplete=off></label>
-            <button>Connect</button></form>""".encode(), "text/html")
+            <button>Connect</button></form>""".encode(),
+            "text/html",
+        )
 
     def do_POST(self):
         if self.path != f"/{self.server.key}/" or not self.server.settings.approve:
@@ -169,9 +270,15 @@ class Handler(BaseHTTPRequestHandler):
         fields = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
         with self.server.approval_lock:
             entry = self.server.pairings.pop(fields.get("id", [""])[0], None)
-        if (not entry or self.server.expired() or time.monotonic() - entry[1] > self.server.settings.timeout
-                or fields.get("code") != [entry[0]]):
-            return self.send_error(403, "Invalid or expired code. Reopen the original session link.")
+        if (
+            not entry
+            or self.server.expired()
+            or time.monotonic() - entry[1] > self.server.settings.timeout
+            or fields.get("code") != [entry[0]]
+        ):
+            return self.send_error(
+                403, "Invalid or expired code. Reopen the original session link."
+            )
         self.new_token = secrets.token_urlsafe()
         self.server.devices[self.new_token] = (self.client_address[0], time.monotonic())
         self.send_response(303)
@@ -181,11 +288,17 @@ class Handler(BaseHTTPRequestHandler):
     def end_headers(self):
         if hasattr(self, "new_token"):
             secure = "; Secure" if self.server.tls else ""
-            self.send_header("Set-Cookie", f"mydrop={self.new_token}; Path=/{self.server.key}/; HttpOnly; SameSite=Strict{secure}")
+            self.send_header(
+                "Set-Cookie",
+                f"mydrop={self.new_token}; Path=/{self.server.key}/; HttpOnly; SameSite=Strict{secure}",
+            )
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'",
+        )
         super().end_headers()
 
     def respond(self, body, mime):
@@ -198,18 +311,35 @@ class Handler(BaseHTTPRequestHandler):
 
     def list_files(self):
         settings = self.server.settings
+        version = self.server.version
         files = []
         try:
-            for name, path in (() if settings.mode == "receive" else shared_files(settings)):
+            for name, path in (
+                () if settings.mode == "receive" else shared_files(settings)
+            ):
                 with suppress(FileNotFoundError):
                     info = path.stat(follow_symlinks=False)
-                    files.append(dict(name=name, size=info.st_size, modified=info.st_mtime,
-                                      preview=PREVIEWS.get(path.suffix.lower())))
+                    files.append(
+                        dict(
+                            name=name,
+                            size=info.st_size,
+                            modified=info.st_mtime,
+                            preview=PREVIEWS.get(path.suffix.lower()),
+                        )
+                    )
         except OSError:
             return self.send_error(500)
         files.sort(key=lambda item: item["modified"], reverse=True)
-        data = dict(folders=settings.folders, chunkBytes=settings.chunk_bytes, parallel=settings.uploads,
-                    mode=settings.mode, files=files, maxBytes=settings.max_bytes, refresh=settings.refresh)
+        data = dict(
+            version=version,
+            folders=settings.folders,
+            chunkBytes=settings.chunk_bytes,
+            parallel=settings.uploads,
+            mode=settings.mode,
+            files=files,
+            maxBytes=settings.max_bytes,
+            refresh=settings.refresh,
+        )
         self.respond(json.dumps(data).encode(), "application/json")
 
     def do_GET(self):
@@ -223,6 +353,8 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self.send_error(500, "Missing UI asset")
             return self.respond(body, mime)
+        if route == "_app/events" and self.server.settings.refresh:
+            return self.server.stream(self)
         if route == "_app/files":
             return self.list_files()
 
@@ -235,7 +367,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/zip")
             self.send_header("Content-Disposition", 'attachment; filename="MyDrop.zip"')
             self.end_headers()
-            with suppress(ConnectionError, TimeoutError), zipfile.ZipFile(self.wfile, "w", strict_timestamps=False) as archive:
+            with (
+                suppress(ConnectionError, TimeoutError),
+                zipfile.ZipFile(self.wfile, "w", strict_timestamps=False) as archive,
+            ):
                 for filename, file in shared_files(settings):
                     with suppress(FileNotFoundError):
                         archive.write(file, filename)
@@ -261,10 +396,17 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Accept-Ranges", "bytes")
             if header:
                 self.send_header("Content-Range", f"bytes {start}-{stop - 1}/{size}")
-            mime = PREVIEWS.get(path.suffix.lower()) if self.path.endswith("?preview") else None
+            mime = (
+                PREVIEWS.get(path.suffix.lower())
+                if self.path.endswith("?preview")
+                else None
+            )
             self.send_header("Content-Type", mime or "application/octet-stream")
             if not mime:
-                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(path.name))
+                self.send_header(
+                    "Content-Disposition",
+                    "attachment; filename*=UTF-8''" + quote(path.name),
+                )
             self.send_header("Content-Length", str(stop - start))
             self.end_headers()
             src.seek(start)
@@ -290,10 +432,15 @@ class Handler(BaseHTTPRequestHandler):
         try:
             total = int(self.headers["Upload-Length"])
             offset = int(self.headers["Upload-Offset"])
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return self.send_error(400)
-        if (not re.fullmatch("[0-9a-f]{32}", uid) or offset < 0 or offset + size > total
-                or size > settings.chunk_bytes or (total and not size)):
+        if (
+            not re.fullmatch("[0-9a-f]{32}", uid)
+            or offset < 0
+            or offset + size > total
+            or size > settings.chunk_bytes
+            or (total and not size)
+        ):
             return self.send_error(400)
         if settings.max_bytes is not None and total > settings.max_bytes:
             return self.send_error(413)
@@ -309,7 +456,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(409)
             else:
                 with self.server.reserve(total - offset):
-                    result = receive_chunk(self.rfile, transfer, size, self.headers.get("Upload-SHA256"))
+                    result = receive_chunk(
+                        self.rfile, transfer, size, self.headers.get("Upload-SHA256")
+                    )
                 if result != 204:
                     return self.send_error(result)
             if not transfer.saved and transfer.offset == total:
@@ -319,7 +468,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(201 if transfer.saved else 204)
             self.send_header("Upload-Offset", str(transfer.offset))
             if transfer.saved:
-                self.send_header("Location", quote(transfer.saved.relative_to(settings.folder).as_posix()))
+                self.send_header(
+                    "Location",
+                    quote(transfer.saved.relative_to(settings.folder).as_posix()),
+                )
             self.send_header("Content-Length", "0")
             self.end_headers()
 
@@ -385,9 +537,13 @@ class Handler(BaseHTTPRequestHandler):
         except ConnectionError:
             return
         except OSError as exc:
-            return self.send_error(507 if exc.errno in (errno.ENOSPC, errno.EDQUOT) else 500)
+            return self.send_error(
+                507 if exc.errno in (errno.ENOSPC, errno.EDQUOT) else 500
+            )
         self.send_response(201)
-        self.send_header("Location", quote(saved.relative_to(settings.folder).as_posix()))
+        self.send_header(
+            "Location", quote(saved.relative_to(settings.folder).as_posix())
+        )
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -426,7 +582,9 @@ def show_qr(url):
 def main():
     settings = parse_args()
     if not all(asset.is_file() for asset, _ in ASSETS.values()):
-        raise SystemExit("Build the TypeScript client first with: npm ci && npm run build")
+        raise SystemExit(
+            "Build the TypeScript client first with: npm ci && npm run build"
+        )
     with MyDropServer(settings) as server:
         ip, port = server.server_address
         if ip == "0.0.0.0":
@@ -436,8 +594,12 @@ def main():
         show_qr(url)
         print(f"Scan the code or open this on your phone:  {url}")
         if ip == "127.0.0.1":
-            print("Loopback address. Use your LAN interface to connect from another device.")
-        print(f"Use a trusted network. Mode: {settings.mode}. Keep the session link private.")
+            print(
+                "Loopback address. Use your LAN interface to connect from another device."
+            )
+        print(
+            f"Use a trusted network. Mode: {settings.mode}. Keep the session link private."
+        )
         if settings.approve:
             print("Give the matching one-time code only to browsers you approve.")
         print(f"Files are kept in: {settings.folder}\nPress Ctrl+C to stop.")
