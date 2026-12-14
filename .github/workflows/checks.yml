@@ -1,0 +1,33 @@
+name: MyDrop checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ["3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+      - run: npm ci
+      - run: npm test
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        run: npx playwright install --with-deps chromium webkit
+      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
+        run: npm run test:browser
+      - if: matrix.python == '3.14'
+        run: npm run bundle
+      - if: matrix.python == '3.14'
+        run: ./release/MyDrop --help

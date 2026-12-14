@@ -20,14 +20,6 @@ from urllib.parse import parse_qs, quote, unquote
 from filelock import Timeout as LockTimeout
 
 from dropconfig import ROOT, Settings, parse_args
-
-ASSETS = {
-    "": (ROOT / "static/index.html", "text/html; charset=utf-8"),
-    "_app/style.css": (ROOT / "static/style.css", "text/css"),
-    "_app/app.js": (ROOT / "dist/app.js", "text/javascript"),
-}
-
-
 from storage import (
     Transfers,
     byte_range,
@@ -36,6 +28,12 @@ from storage import (
     safe_path,
     shared_files,
 )
+
+ASSETS = {
+    "": (ROOT / "static/index.html", "text/html; charset=utf-8"),
+    "_app/style.css": (ROOT / "static/style.css", "text/css"),
+    "_app/app.js": (ROOT / "dist/app.js", "text/javascript"),
+}
 
 PREVIEWS = {
     ".jpg": "image/jpeg",
@@ -227,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.expired():
             self.send_error(410, "Session expired")
             return None
-        if self.server.settings.approve and not self.authorized(route):
+        if self.server.settings.approve and not self.authorized():
             if not route and self.command == "GET":
                 self.pair()
             else:
@@ -237,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
             self.server.last_active = time.monotonic()
         return route
 
-    def authorized(self, route):
+    def authorized(self):
         cookies = SimpleCookie()
         cookies.load(self.headers.get("Cookie", ""))
         token = cookies.get("mydrop")
@@ -345,7 +343,7 @@ class Handler(BaseHTTPRequestHandler):
             version=version,
             folders=settings.folders,
             chunkBytes=settings.chunk_bytes,
-            parallel=settings.uploads,
+            parallel=min(settings.uploads, (settings.connections + 1) // 2),
             mode=settings.mode,
             files=files,
             maxBytes=settings.max_bytes,
@@ -364,7 +362,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 return self.send_error(500, "Missing UI asset")
             return self.respond(body, mime)
-        if route == "_app/events" and self.server.settings.refresh:
+        if route == "_app/events" and self.server.settings.refresh and self.server.settings.connections > 1:
             return self.server.stream(self)
         if route == "_app/files":
             return self.list_files()
@@ -603,7 +601,7 @@ def main():
         scheme = "https" if settings.cert else "http"
         url = f"{scheme}://{ip}:{port}/{server.key}/"
         show_qr(url)
-        print(f"Scan the code or open this on your phone:  {url}")
+        print(f"Scan the code or open this on your phone:  {url}", flush=True)
         if ip == "127.0.0.1":
             print(
                 "Loopback address. Use your LAN interface to connect from another device."

@@ -1,0 +1,55 @@
+import { test, expect } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { spawn } from "node:child_process";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { once } from "node:events";
+import { createInterface } from "node:readline";
+
+test("mobile-friendly sharing, interruption recovery and accessible controls", async ({ page }) => {
+  const folder = await mkdtemp(join(tmpdir(), "mydrop-"));
+  const python = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
+  const server = spawn(python, ["-u", "mydrop.py", "--host", "127.0.0.1", "--folder", folder,
+    "--chunk-bytes", "4", "--refresh", "1"], {stdio: ["ignore", "pipe", "inherit"]});
+  try {
+    let url = "";
+    for await (const line of createInterface({input: server.stdout})) {
+      if (line.includes("http://")) {
+        url = line.slice(line.indexOf("http://"));
+        break;
+      }
+    }
+    await page.goto(url);
+    await expect(page.locator("#connection")).toHaveText("Connected");
+    const content = Buffer.from("a multi-part file");
+    let interrupt = true;
+    await page.route("**/sample.txt", async route => {
+      if (route.request().method() === "PUT" && interrupt && route.request().headers()["upload-offset"] === "4") {
+        interrupt = false;
+        await route.fetch();
+        await route.abort();
+      } else await route.continue();
+    });
+    await page.locator("#picker").setInputFiles({ name: "sample.txt", mimeType: "text/plain", buffer: content });
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.locator("#history")).toContainText("sample.txt");
+    expect(await readFile(join(folder, "sample.txt"))).toEqual(content);
+    expect((await readdir(folder)).filter(name => !name.endsWith(".lock"))).toEqual(["sample.txt"]);
+    const response = await page.request.get(url + "sample.txt", {headers: { Range: "bytes=2-5" }});
+    expect(response.status()).toBe(206);
+    expect(await response.body()).toEqual(content.subarray(2, 6));
+    await writeFile(join(folder, "other.jpg"), "external");
+    await expect(page.locator("#files a")).toHaveCount(2);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+    const result = await new AxeBuilder({page}).withTags(["wcag2a", "wcag2aa", "wcag21aa"]).analyze();
+    expect(result.violations.map(v => [v.id, v.nodes.map(n => n.target)])).toEqual([]);
+  } finally {
+    if (server.exitCode === null) {
+      const exit = once(server, "exit");
+      server.kill();
+      await exit;
+    }
+    await rm(folder, { recursive: true, force: true });
+  }
+});

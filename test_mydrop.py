@@ -54,6 +54,7 @@ class Transfers(unittest.TestCase):
         with MyDropServer(self.settings):
             self.assertTrue(active.exists())
             self.assertFalse(orphan.exists())
+            self.assertFalse(marker.exists())
 
     def request(self, method, name, body=None, key=None, headers=None):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
@@ -263,6 +264,38 @@ class Transfers(unittest.TestCase):
         for file in self.contents():
             self.assertEqual(file.read_bytes(), content)
 
+    def test_manual_refresh_and_single_connection(self):
+        self.server.settings = replace(self.settings, connections=1)
+        listing = json.loads(self.request("GET", "_app/files")[1])
+        self.assertEqual(listing["parallel"], 1)
+        self.assertEqual(self.request("GET", "_app/events")[0], 404)
+        self.server.settings = replace(self.settings, refresh=0)
+        self.assertEqual(self.request("GET", "_app/events")[0], 404)
+
+    def test_invalid_chunk_metadata_and_cleanup_routes(self):
+        self.assertEqual(self.request("PUT", "file", b"x", headers={"Upload-Id": "x"})[0], 400)
+        self.assertEqual(self.request("DELETE", "file")[0], 404)
+        self.assertEqual(self.request("DELETE", "_app/partial", key="wrong")[0], 404)
+        self.assertEqual(self.request("POST", "", "wrong")[0], 404)
+        self.assertEqual(self.contents(), [])
+
+    def test_reject_invalid_pairing_and_limit_pending_requests(self):
+        self.server.settings = replace(self.settings, approve=True, connections=1)
+        with redirect_stdout(io.StringIO()):
+            self.request("GET", "")
+            first = next(iter(self.server.pairings))
+            self.request("GET", "")
+            self.assertNotIn(first, self.server.pairings)
+            self.assertEqual(len(self.server.pairings), 1)
+            self.assertEqual(self.request("POST", "", "x" * 1025)[0], 400)
+            self.assertEqual(self.request("POST", "", "id=wrong&code=no")[0], 403)
+
+    def test_send_only_server_does_not_create_lock_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            with MyDropServer(replace(self.settings, folder=folder, mode="send")):
+                self.assertEqual(list(folder.iterdir()), [])
+
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)
         with patch("mydrop.shutil.disk_usage", return_value=SimpleNamespace(free=15)):
@@ -395,6 +428,10 @@ class Startup(unittest.TestCase):
                 with self.assertRaises(SystemExit) as error:
                     parse_args([option, value])
                 self.assertEqual(error.exception.code, 2)
+
+    def test_keep_certificates_outside_share(self):
+        with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            parse_args(["--folder", ".", "--cert", "public.pem", "--key", "private.pem"])
 
     def test_address_detection_and_fallback(self):
         with patch("mydrop.socket.socket") as factory:

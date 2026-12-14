@@ -135,10 +135,12 @@ class Transfers:
                 continue
             if marker.is_symlink():
                 continue
-            with suppress(Timeout, OSError), FileLock(marker, blocking=False):
-                for path in self.folder.glob(marker.stem + "-*.tmp"):
-                    if re.fullmatch(r"\.upload-[a-f0-9]{32}-[a-z0-9_]+\.tmp", path.name):
-                        path.unlink(missing_ok=True)
+            with suppress(Timeout, OSError):
+                with FileLock(marker, blocking=False):
+                    for path in self.folder.glob(marker.stem + "-*.tmp"):
+                        if re.fullmatch(r"\.upload-[a-f0-9]{32}-[a-z0-9_]+\.tmp", path.name):
+                            path.unlink(missing_ok=True)
+                marker.unlink(missing_ok=True)
 
     def temporary(self):
         return tempfile.NamedTemporaryFile(dir=self.folder, prefix=f".upload-{self.owner}-",
@@ -180,7 +182,10 @@ class Transfers:
     def close(self):
         for uid in list(self.items):
             self.discard(uid)
-        self.lease.release()
+        if self.lease.is_locked:
+            self.lease.release()
+            with suppress(OSError):
+                Path(self.lease.lock_file).unlink(missing_ok=True)
 
 
 def receive_chunk(stream, transfer, count, checksum):
