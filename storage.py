@@ -1,5 +1,8 @@
 """Shared file naming, partial uploads and download ranges."""
+from contextlib import contextmanager, suppress
 import errno
+import secrets
+import stat
 import hashlib
 import os
 import re
@@ -9,7 +12,7 @@ import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from filelock import FileLock
+from filelock import FileLock, Timeout
 
 def commit_upload(folder, tmp_path, name):
     """Move tmp_path into folder under name without ever overwriting a file."""
@@ -46,6 +49,17 @@ def valid_name(name):
             and not Path(name).drive)
 
 
+def hidden_on_windows(path):
+    if os.name != "nt":
+        return False
+    if os.path.isreserved(path.name):
+        return True
+    try:
+        return bool(path.stat().st_file_attributes & stat.FILE_ATTRIBUTE_HIDDEN)
+    except FileNotFoundError:
+        return False
+
+
 def safe_path(settings, name):
     parts = name.split("/")
     if len(parts) > 1 and (not settings.folders or parts[0] == "_app"):
@@ -55,7 +69,7 @@ def safe_path(settings, name):
         if not valid_name(part):
             return None
         path /= part
-        if path.is_symlink() or path.is_junction():
+        if path.is_symlink() or path.is_junction() or hidden_on_windows(path):
             return None
     return path
 
@@ -109,10 +123,46 @@ class Transfers:
         self.writer = FileLock(Path(tempfile.gettempdir()) / f"mydrop-{key}.lock",
                                thread_local=False, blocking=False)
 
+        self.writers = 0
+        self.owner = secrets.token_hex(16)
+        self.lease = FileLock(folder / f".upload-{self.owner}.lock", thread_local=False)
+
+    def start(self):
+        self.lease.acquire()
+        # Only clean files with a matching abandoned MyDrop session lock.
+        for marker in self.folder.glob(".upload-*.lock"):
+            if marker.name == Path(self.lease.lock_file).name or not re.fullmatch(r"\.upload-[a-f0-9]{32}\.lock", marker.name):
+                continue
+            if marker.is_symlink():
+                continue
+            with suppress(Timeout, OSError), FileLock(marker, blocking=False):
+                for path in self.folder.glob(marker.stem + "-*.tmp"):
+                    if re.fullmatch(r"\.upload-[a-f0-9]{32}-[a-z0-9_]+\.tmp", path.name):
+                        path.unlink(missing_ok=True)
+
+    def temporary(self):
+        return tempfile.NamedTemporaryFile(dir=self.folder, prefix=f".upload-{self.owner}-",
+                                           suffix=".tmp", delete=False)
+
+    @contextmanager
+    def writing(self):
+        # One lease per process instance, regardless of the number of workers.
+        with self.lock:
+            if not self.writers:
+                self.writer.acquire()
+            self.writers += 1
+        try:
+            yield
+        finally:
+            with self.lock:
+                self.writers -= 1
+                if not self.writers:
+                    self.writer.release()
+
     def get(self, uid, name, total):
         with self.lock:
             if uid not in self.items:
-                tmp = tempfile.NamedTemporaryFile(dir=self.folder, prefix=".upload-", suffix=".tmp", delete=False)
+                tmp = self.temporary()
                 tmp.close()
                 self.items[uid] = Transfer(name, total, Path(tmp.name))
             return self.items[uid]
@@ -130,6 +180,7 @@ class Transfers:
     def close(self):
         for uid in list(self.items):
             self.discard(uid)
+        self.lease.release()
 
 
 def receive_chunk(stream, transfer, count, checksum):

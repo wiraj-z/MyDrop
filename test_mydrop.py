@@ -1,3 +1,7 @@
+import shutil
+import ssl
+import subprocess
+from http.client import HTTPSConnection
 import errno
 import hashlib
 import io
@@ -36,6 +40,21 @@ class Transfers(unittest.TestCase):
         self.addCleanup(thread.join)
         self.addCleanup(self.server.shutdown)
 
+    def contents(self):
+        marker = Path(self.server.transfers.lease.lock_file)
+        return [file for file in self.folder.iterdir() if file != marker]
+
+    def test_orphan_recovery(self):
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        active = self.server.transfers.items["a" * 32].path
+        marker = self.folder / (".upload-" + "c" * 32 + ".lock")
+        marker.touch()
+        orphan = self.folder / (marker.stem + "-abcd.tmp")
+        orphan.touch()
+        with MyDropServer(self.settings):
+            self.assertTrue(active.exists())
+            self.assertFalse(orphan.exists())
+
     def request(self, method, name, body=None, key=None, headers=None):
         conn = HTTPConnection(*self.server.server_address, timeout=3)
         try:
@@ -73,7 +92,7 @@ class Transfers(unittest.TestCase):
     def test_write_failure_and_retry(self):
         with patch("mydrop.commit_upload", side_effect=OSError(errno.ENOSPC, "full")):
             self.assertEqual(self.request("PUT", "retry", b"data")[0], 507)
-        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertEqual(self.contents(), [])
         self.assertEqual(self.request("PUT", "retry", b"data")[0], 201)
         self.assertEqual(self.request("GET", "retry"), (200, b"data"))
 
@@ -158,7 +177,7 @@ class Transfers(unittest.TestCase):
         self.assertEqual(self.send_part(3, b"def"), 201)
         self.assertEqual(self.send_part(3, b"def"), 201)
         self.assertEqual(self.request("GET", "movie"), (200, b"abcdef"))
-        self.assertEqual(len(list(self.folder.iterdir())), 1)
+        self.assertEqual(len(self.contents()), 1)
 
     def test_cancel_and_conflicts(self):
         self.assertEqual(self.send_part(0, b"a", total=11), 413)
@@ -170,7 +189,7 @@ class Transfers(unittest.TestCase):
             self.request("DELETE", "_app/partial", headers={"Upload-Id": "a" * 32})[0],
             204,
         )
-        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertEqual(self.contents(), [])
         self.assertEqual(self.send_part(0, b"", total=0), 201)
 
     def test_folder_privacy_zip_and_preview(self):
@@ -230,12 +249,26 @@ class Transfers(unittest.TestCase):
                 json.loads(self.request("GET", "_app/files")[1])["version"], 0
             )
 
+    def test_concurrent_large_transfers(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        content = bytes(range(256)) * 8192
+        self.server.settings = replace(self.settings, max_bytes=len(content), timeout=5)
+        notifications = []
+        self.server.notify = notifications.append
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(lambda _: self.request("PUT", "copy", content)[0], range(4)))
+        self.assertEqual(results, [201] * 4)
+        self.assertEqual(len(set(notifications)), 4)
+        for file in self.contents():
+            self.assertEqual(file.read_bytes(), content)
+
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)
         with patch("mydrop.shutil.disk_usage", return_value=SimpleNamespace(free=15)):
             with self.server.reserve(7):
                 self.assertEqual(self.request("PUT", "large", bytes(4))[0], 507)
-            self.assertEqual(list(self.folder.iterdir()), [])
+            self.assertEqual(self.contents(), [])
             self.assertEqual(self.request("PUT", "fits", bytes(10))[0], 201)
 
     def test_interrupted_or_stalled(self):
@@ -250,7 +283,7 @@ class Transfers(unittest.TestCase):
                     conn.shutdown(socket.SHUT_WR)
                 with conn.makefile("rb") as stream:
                     self.assertEqual(stream.read().split()[1], status)
-            self.assertEqual(list(self.folder.iterdir()), [])
+            self.assertEqual(self.contents(), [])
 
     def test_invalid_upload_headers_leave_no_files(self):
         for lengths, expected in [
@@ -272,7 +305,7 @@ class Transfers(unittest.TestCase):
                 finally:
                     conn.close()
         self.assertEqual(self.request("PUT", "file", b"x", key="wrong")[0], 404)
-        self.assertEqual(list(self.folder.iterdir()), [])
+        self.assertEqual(self.contents(), [])
 
     def test_fallback_preserves_existing_files_and_rolls_back_on_failure(self):
         original = self.folder / "notes.txt"
@@ -280,7 +313,7 @@ class Transfers(unittest.TestCase):
         with patch("mydrop.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
             with patch("mydrop.os.replace", side_effect=PermissionError):
                 self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 500)
-            self.assertEqual(list(self.folder.iterdir()), [original])
+            self.assertEqual(self.contents(), [original])
             self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 201)
         self.assertEqual(original.read_bytes(), b"original")
         self.assertEqual((self.folder / "notes (1).txt").read_bytes(), b"copy")
@@ -404,3 +437,69 @@ class Startup(unittest.TestCase):
         ):
             with self.assertRaisesRegex(SystemExit, "npm run build"):
                 main()
+
+
+class Desktop(unittest.TestCase):
+    def test_tray_actions_and_notifications(self):
+        from unittest.mock import MagicMock
+        from desktop import run_tray
+
+        server, tray = MagicMock(), MagicMock()
+        server.settings.folder = Path.cwd()
+        server.peers = {"browser": "127.0.0.1"}
+        tray.MenuItem.side_effect = lambda title, action, **kw: (title, action)
+        tray.Menu.side_effect = lambda *items: items
+        icon = tray.Icon.return_value
+
+        def use_tray():
+            menu = tray.Icon.call_args.args[3]
+            menu[0][1]()
+            self.assertIn("127.0.0.1", menu[1][0](None))
+            menu[2][1]()
+            server.notify("file.txt")
+            menu[3][1]()
+
+        icon.run.side_effect = use_tray
+        with (
+            patch.dict("sys.modules", {"PIL": MagicMock(), "pystray": tray}),
+            patch("desktop.webbrowser.open") as launch,
+        ):
+            run_tray(server, "http://localhost/")
+            launch.assert_any_call("http://localhost/")
+            launch.assert_any_call(Path.cwd().as_uri())
+        icon.notify.assert_called_once_with("Received file.txt", "MyDrop")
+        icon.stop.assert_called_once()
+        server.shutdown.assert_called_once()
+        self.assertIsNone(server.notify)
+
+    def test_missing_desktop_extra(self):
+        from desktop import run_tray
+        with patch.dict("sys.modules", {"pystray": None}):
+            with self.assertRaisesRegex(SystemExit, "desktop extra"):
+                run_tray(None, "")
+
+
+class SecureSession(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("openssl"), "OpenSSL CLI is needed to create a test certificate")
+    def test_tls_with_private_test_certificate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cert, key = root / "cert.pem", root / "key.pem"
+            subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+                            "-subj", "/CN=localhost", "-addext", "subjectAltName=IP:127.0.0.1",
+                            "-keyout", str(key), "-out", str(cert), "-days", "1"],
+                           check=True, capture_output=True)
+            settings = Settings(folder=root / "files", host="127.0.0.1", cert=cert, key=key)
+            with MyDropServer(settings) as server:
+                worker = threading.Thread(target=server.handle_request)
+                worker.start()
+                conn = HTTPSConnection(*server.server_address, timeout=3,
+                                       context=ssl.create_default_context(cafile=str(cert)))
+                try:
+                    conn.request("GET", f"/{server.key}/")
+                    with conn.getresponse() as response:
+                        self.assertEqual(response.status, 200)
+                        self.assertIn(b"MyDrop", response.read())
+                finally:
+                    conn.close()
+                    worker.join(timeout=3)

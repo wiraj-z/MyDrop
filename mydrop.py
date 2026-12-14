@@ -8,7 +8,6 @@ import secrets
 import shutil
 import socket
 import ssl
-import tempfile
 import threading
 import time
 import zipfile
@@ -66,6 +65,7 @@ class MyDropServer(ThreadingHTTPServer):
         self.stopping = threading.Event()
         self.stream_slots = threading.BoundedSemaphore(settings.connections // 2)
         self.peers = {}
+        self.notify = None
         self.version = 0
         self.watcher = None
         self.watch_failed = False
@@ -79,6 +79,17 @@ class MyDropServer(ThreadingHTTPServer):
             self.tls.load_cert_chain(settings.cert, settings.key)
         host = local_ip() if settings.host == "auto" else settings.host
         super().__init__((host, settings.port), Handler)
+        if settings.mode != "send":
+            try:
+                self.transfers.start()
+            except OSError:
+                self.server_close()
+                raise
+
+    def received(self, path):
+        if self.notify:
+            with suppress(Exception):
+                self.notify(path.name)
 
     def watch_folder(self):
         from watchfiles import watch
@@ -135,7 +146,7 @@ class MyDropServer(ThreadingHTTPServer):
                     )
                     version = self.version
                 handler.wfile.write(payload.encode())
-        except ConnectionError, TimeoutError:
+        except (ConnectionError, TimeoutError):
             pass
         finally:
             with self.events:
@@ -432,7 +443,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             total = int(self.headers["Upload-Length"])
             offset = int(self.headers["Upload-Offset"])
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             return self.send_error(400)
         if (
             not re.fullmatch("[0-9a-f]{32}", uid)
@@ -465,6 +476,7 @@ class Handler(BaseHTTPRequestHandler):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 transfer.saved = commit_upload(path.parent, transfer.path, path.name)
                 transfer.path.unlink(missing_ok=True)
+                self.server.received(transfer.saved)
             self.send_response(201 if transfer.saved else 204)
             self.send_header("Upload-Offset", str(transfer.offset))
             if transfer.saved:
@@ -488,7 +500,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self.server.uploads.acquire(blocking=False):
             return self.send_error(503)
         try:
-            with self.server.transfers.writer:
+            with self.server.transfers.writing():
                 self.receive(path)
         except LockTimeout:
             self.send_error(503)
@@ -514,9 +526,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.receive_part(path, size, self.headers["Upload-Id"])
             with self.server.reserve(size) as written:
                 # Only remove our own temporary file. Other servers may use this folder.
-                out = tempfile.NamedTemporaryFile(
-                    dir=settings.folder, prefix=".upload-", suffix=".tmp", delete=False
-                )
+                out = self.server.transfers.temporary()
                 tmp_path = Path(out.name)
                 try:
                     with out:
@@ -530,6 +540,7 @@ class Handler(BaseHTTPRequestHandler):
                             remaining -= len(chunk)
                     path.parent.mkdir(parents=True, exist_ok=True)
                     saved = commit_upload(path.parent, tmp_path, path.name)
+                    self.server.received(saved)
                 finally:
                     tmp_path.unlink(missing_ok=True)
         except TimeoutError:
@@ -538,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         except OSError as exc:
             return self.send_error(
-                507 if exc.errno in (errno.ENOSPC, errno.EDQUOT) else 500
+                507 if exc.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)) else 500
             )
         self.send_response(201)
         self.send_header(
@@ -604,7 +615,11 @@ def main():
             print("Give the matching one-time code only to browsers you approve.")
         print(f"Files are kept in: {settings.folder}\nPress Ctrl+C to stop.")
         with suppress(KeyboardInterrupt):
-            server.serve_forever()
+            if settings.tray:
+                from desktop import run_tray
+                run_tray(server, url)
+            else:
+                server.serve_forever()
 
 
 if __name__ == "__main__":
