@@ -65,6 +65,8 @@ class MyDropServer(ThreadingHTTPServer):
         self.peers = {}
         self.notify = None
         self.version = 0
+        self.clipboard = ""
+        self.text_revision = 0
         self.watcher = None
         self.watch_failed = False
         self.last_active = time.monotonic()
@@ -158,6 +160,7 @@ class MyDropServer(ThreadingHTTPServer):
             self.watcher.join()
         super().server_close()
         self.transfers.close()
+        self.clipboard = ""
 
     def process_request(self, request, client_address):
         if not self.capacity.acquire(blocking=False):
@@ -180,6 +183,12 @@ class MyDropServer(ThreadingHTTPServer):
             self.settings.expire
             and time.monotonic() - self.last_active >= self.settings.expire
         )
+
+    def service_actions(self):
+        if self.clipboard and self.expired():
+            with self.events:
+                self.clipboard = ""
+                self.changed()
 
     def get_request(self):
         conn, address = super().get_request()
@@ -318,9 +327,46 @@ class Handler(BaseHTTPRequestHandler):
         with suppress(ConnectionError, TimeoutError):
             self.wfile.write(body)
 
+    def update_clipboard(self):
+        server = self.server
+        settings = server.settings
+        if settings.mode != "both" or not settings.text_bytes:
+            return self.send_error(403)
+        text = ""
+        if self.command == "PUT":
+            lengths = self.headers.get_all("Content-Length", [])
+            if len(lengths) != 1 or not re.fullmatch(r"[0-9]{1,18}", lengths[0]):
+                return self.send_error(400)
+            size = int(lengths[0])
+            if size > settings.text_bytes:
+                return self.send_error(413)
+            try:
+                body = self.rfile.read(size)
+                text = body.decode("utf-8")
+            except UnicodeDecodeError:
+                return self.send_error(400)
+            except TimeoutError:
+                return self.send_error(408)
+            if not text or len(body) != size:
+                return self.send_error(400)
+        with server.events:
+            # A delayed clear must never erase another browser's newer text.
+            if self.headers.get("If-Match") != f'"{server.text_revision}"':
+                return self.send_error(412)
+            server.clipboard = text
+            server.text_revision += 1
+            server.changed()
+        self.send_response(204)
+        self.end_headers()
+
     def list_files(self):
         settings = self.server.settings
-        version = self.server.version
+        with self.server.events:
+            version = self.server.version
+            clipboard = None
+            if settings.mode == "both" and settings.text_bytes:
+                clipboard = dict(text=self.server.clipboard, revision=self.server.text_revision,
+                                 limit=settings.text_bytes)
         files = []
         try:
             for name, path in (
@@ -341,6 +387,7 @@ class Handler(BaseHTTPRequestHandler):
         files.sort(key=lambda item: item["modified"], reverse=True)
         data = dict(
             version=version,
+            clipboard=clipboard,
             folders=settings.folders,
             chunkBytes=settings.chunk_bytes,
             parallel=min(settings.uploads, (settings.connections + 1) // 2),
@@ -430,6 +477,8 @@ class Handler(BaseHTTPRequestHandler):
         route = self.route()
         if route is None:
             return
+        if route == "_app/clipboard":
+            return self.update_clipboard()
         if route != "_app/partial":
             return self.send_error(404)
         self.server.transfers.discard(self.headers.get("Upload-Id"))
@@ -489,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
         route = self.route()
         if route is None:
             return
+        if route == "_app/clipboard":
+            return self.update_clipboard()
         name = unquote(route)
         path = safe_path(self.server.settings, name)
         if not path:

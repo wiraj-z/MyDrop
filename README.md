@@ -1,10 +1,10 @@
 # MyDrop
 
-Share files directly between a computer and a browser on the same trusted network. Scan a QR code to upload photos, preview media or download a folder as a ZIP. No phone app or cloud account is required.
+Share files directly between a computer and a browser on the same trusted network. Scan a QR code to share clipboard text, upload photos, preview media or download a folder as a ZIP. No phone app or cloud account is required.
 
 **Keep the link private.** By default anyone with it can upload and download files, and HTTP is unencrypted. Use a dedicated folder. Add `--approve` to require a one-time code for each browser. Use a trusted certificate and key for HTTPS.
 
-[Quick start](#quick-start) · [Transfers](#transfers) · [Access controls](#access-controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Quick start](#quick-start) · [Shared clipboard](#shared-clipboard) · [Transfers](#transfers) · [Access controls](#access-controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 ## Quick start
 
@@ -35,6 +35,18 @@ uv run mydrop.py --approve
 5. Press **Ctrl+C** to stop accepting requests. MyDrop waits for active requests to finish and removes unfinished uploads. Completed files stay on disk.
 
 To launch without pairing, run `uv run mydrop.py`. Each launch creates a fresh link and may select a different port.
+
+## Shared clipboard
+
+Open the same session link in a browser on each device, including the computer running MyDrop. In the default two-way mode, each browser shows a **Shared clipboard**.
+
+1. Type or paste text into the draft box and choose **Send text**. MyDrop never reads your system clipboard automatically.
+2. On the other device, choose **Copy**. If the browser blocks clipboard access, MyDrop selects the text so you can use the device’s Copy command. With automatic updates disabled, choose **Refresh** first.
+3. Choose **Clear for everyone** to remove the shared text from the server. This cannot erase copies already saved on a device.
+
+**All browsers with session access can read, replace or clear the latest text.** Use browser approval and HTTPS for private sessions. The text lives in server memory until it is replaced, cleared, the session expires or the server stops. It is excluded from file downloads and ZIP archives. Drafts stay in the current page. If another device sends text while you are editing, review the new shared value before replacing it.
+
+The default limit is 64 KiB of UTF-8 text. Use `--text-bytes 0` to disable sharing. The clipboard is also disabled in one-way modes (`send` and `receive`).
 
 ## Transfers
 
@@ -103,6 +115,7 @@ Run `uv run mydrop.py --help` for the current options.
 | `--refresh SECONDS` | `5` | Event heartbeat and fallback refresh interval. Zero disables automatic file list updates. |
 | `--connections N` | `32` | Limit simultaneous connections, including live update streams. |
 | `--uploads N` | `4` | Limit simultaneous upload requests. Browser parallelism also respects the connection budget. |
+| `--text-bytes N` | `65536` | Maximum UTF-8 text size for the shared clipboard. Zero disables it. |
 | `--chunk-bytes N` | `4194304` | Set the browser upload chunk size, in bytes. |
 | `--max-bytes N` | No fixed cap | Limit each upload. Available storage still applies. |
 | `--reserve-bytes N` | `0` | Leave this many bytes free when admitting uploads. |

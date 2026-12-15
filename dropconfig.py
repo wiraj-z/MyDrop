@@ -24,6 +24,7 @@ class Settings:
     tray: bool = False
     folders: bool = False
     chunk_bytes: int = 4194304
+    text_bytes: int = 65536
     mode: str = "both"
     cert: Path | None = None
     key: Path | None = None
@@ -111,6 +112,10 @@ def parse_args(argv=None):
         help="Browser upload chunk size",
     )
     parser.add_argument("--tray", action="store_true", help="Add desktop tray controls and upload notifications")
+    parser.add_argument(
+        "--text-bytes", type=int, default=defaults.text_bytes,
+        help="Shared clipboard limit in UTF-8 bytes, 0 disables text sharing",
+    )
     args = parser.parse_args(argv)
     if bool(args.cert) != bool(args.key):
         parser.error("provide both --cert and --key for HTTPS")
@@ -124,7 +129,7 @@ def parse_args(argv=None):
         parser.error("timeout must be positive and finite")
     if not math.isfinite(args.refresh) or args.refresh < 0:
         parser.error("refresh must be nonnegative and finite")
-    if args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
+    if args.text_bytes < 0 or args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
         parser.error("byte limits cannot be negative")
     args.folder = args.folder.expanduser().resolve()
     for secret in (args.key, args.cert):

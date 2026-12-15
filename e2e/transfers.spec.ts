@@ -22,6 +22,18 @@ test("mobile-friendly sharing, interruption recovery and accessible controls", a
     }
     await page.goto(url);
     await expect(page.locator("#connection")).toHaveText("Connected");
+    const other = await page.context().newPage();
+    await other.goto(url);
+    await expect(other.locator("#connection")).toHaveText("Connected");
+    const text = "Meet at 5 📎\n<plain text>";
+    await page.getByLabel("Text to share").fill(text);
+    await page.getByRole("button", {name: "Send text"}).click();
+    await expect(other.getByLabel("Shared text", {exact: true})).toHaveValue(text);
+    await other.getByRole("button", {name: "Copy", exact: true}).click();
+    await expect(other.locator("#clipStatus")).toHaveText(/Copied|Text selected/);
+    await other.getByRole("button", {name: "Clear for everyone"}).click();
+    await expect(page.locator("#clipReceived")).toBeHidden();
+    await other.close();
     const content = Buffer.from("a multi-part file");
     let interrupt = true;
     await page.route("**/sample.txt", async route => {

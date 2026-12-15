@@ -72,3 +72,15 @@ header { flex-wrap: wrap; }
   #theme { padding: .45rem; }
   #files .file { display: none; }
 }
+#clipboard { padding: 1rem; background: var(--card); border: 1px solid var(--line); border-radius: 1rem; }
+#clipboard .heading, .clipActions { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+#clipboard textarea {
+  display: block; width: 100%; box-sizing: border-box; resize: vertical;
+  margin: .8rem 0 .5rem; padding: .75rem; font: inherit; color: inherit;
+  background: var(--page); border: 1px solid var(--line); border-radius: .7rem;
+}
+#clipboard textarea:focus { outline: 2px solid var(--accent); }
+#clipboard #clipText { background: var(--tint); }
+#clipSend, #clipCopy { flex: none; padding-inline: 1.1rem; color: white; background: #5845da; }
+#clipSend:disabled { background: var(--line); color: var(--muted); cursor: default; }
+#clipClear { color: var(--bad); }

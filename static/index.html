@@ -33,6 +33,26 @@
       <ul id="queue" aria-live="polite"></ul>
     </section>
     <details id="completed" hidden><summary>Completed uploads</summary><ul id="history"></ul></details>
+    <section id="clipboard" hidden aria-labelledby="clipTitle">
+      <div class="heading">
+        <h2 id="clipTitle">Shared clipboard</h2>
+        <button id="clipRefresh">Refresh</button>
+      </div>
+      <small>Everyone in this session can read and replace this text.</small>
+      <div id="clipReceived" hidden>
+        <textarea id="clipText" aria-label="Shared text" readonly dir="auto" rows="3"></textarea>
+        <div class="clipActions">
+          <button id="clipClear">Clear for everyone</button>
+          <button id="clipCopy">Copy</button>
+        </div>
+      </div>
+      <textarea id="clipDraft" aria-label="Text to share" rows="2" dir="auto"
+                autocomplete="off" placeholder="Type or paste text here"></textarea>
+      <div class="clipActions">
+        <small id="clipStatus" role="status"></small>
+        <button id="clipSend" disabled>Send text</button>
+      </div>
+    </section>
     <section id="library">
       <div class="heading">
         <h2>Shared files</h2>
