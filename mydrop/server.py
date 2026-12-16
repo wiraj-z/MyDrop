@@ -64,6 +64,8 @@ class MyDropServer(ThreadingHTTPServer):
         self.stream_slots = threading.BoundedSemaphore(settings.connections // 2)
         self.peers = {}
         self.notify = None
+        self.detached = False
+        self.stop_tray = None
         self.version = 0
         self.clipboard = ""
         self.text_revision = 0
@@ -265,10 +267,8 @@ class Handler(BaseHTTPRequestHandler):
             if len(pending) >= self.server.settings.connections:
                 pending.pop(next(iter(pending)))
             pending[challenge] = (code, time.monotonic())
-        print(
-            f"Pair {self.client_address[0]} ({challenge[:6]}) with code {code}",
-            flush=True,
-        )
+        if not self.server.detached:
+            print(f"Pair {self.client_address[0]} ({challenge[:6]}) with code {code}", flush=True)
         self.respond(
             f"""<!doctype html><meta name=viewport content="width=device-width,initial-scale=1">
             <title>Pair with MyDrop</title><h1>Pair with MyDrop</h1>
@@ -609,7 +609,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_request(self, code="-", size="-"):
         if self.server.settings.verbose:
-            print(self.client_address[0], repr(self.command), code, flush=True)
+            import sys
+            print(self.client_address[0], repr(self.command), code, file=sys.stderr, flush=True)
 
     def log_message(self, *args):
         pass

@@ -125,13 +125,14 @@ def show_config(argv):
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
         prog="mydrop", description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
-        epilog="Run mydrop config to see settings or mydrop config --init to create a TOML file.",
+        epilog="Commands: start [--background], status, devices, qr, open, stop, config [--init]. "
+               "With no command, start sharing in the foreground.",
     )
+    parser.add_argument("--version", action="version", version=f"mydrop {version('mydrop')}")
     try:
         defaults = load_settings(config_path())
     except (ValueError, OSError) as exc:
         parser.error(f"{config_path()}: {exc}")
-    parser.add_argument("--version", action="version", version=f"mydrop {version('mydrop')}")
     parser.add_argument(
         "--folder", type=Path, default=defaults.folder, help="Folder to share"
     )
@@ -228,6 +229,8 @@ def parse_args(argv=None):
     if args.text_bytes < 0 or args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
         parser.error("byte limits cannot be negative")
     args.folder = args.folder.expanduser().resolve()
+    if args.folder.is_relative_to(state_dir().resolve()) or args.folder.is_relative_to(config_path().parent.resolve()):
+        parser.error("the shared folder cannot be inside MyDrop's state or configuration directory")
     for name in ("key", "cert"):
         value = getattr(args, name)
         if value is not None:

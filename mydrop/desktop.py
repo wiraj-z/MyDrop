@@ -29,11 +29,13 @@ def run_tray(server, url):
     ))
     if icon.HAS_NOTIFICATION:
         server.notify = lambda name: icon.notify(f"Received {name}", "MyDrop")
+    server.stop_tray = icon.stop
     worker = threading.Thread(target=server.serve_forever)
     worker.start()
     try:
         icon.run()
     finally:
+        server.stop_tray = None
         server.notify = None
         server.shutdown()
         worker.join()

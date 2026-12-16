@@ -491,6 +491,7 @@ class Startup(unittest.TestCase):
         with (
             patch("sys.argv", ["mydrop.py"]),
             patch("mydrop.cli.MyDropServer") as factory,
+            patch("mydrop.cli.manage"),
             patch("mydrop.cli.local_ip", return_value="127.0.0.1"),
             patch("qrcode.QRCode") as qr,
             redirect_stdout(io.StringIO()) as output,
