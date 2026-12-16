@@ -2,14 +2,14 @@
   "name": "mydrop",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && esbuild static/app.ts --bundle --format=esm --target=es2022 --outfile=dist/app.js",
+    "build": "tsc --noEmit && esbuild static/app.ts --bundle --format=esm --target=es2022 --minify --outfile=mydrop/web/app.js",
     "check": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:client": "vitest run --coverage",
     "test:server": "uv run --locked coverage run -m unittest && uv run --locked coverage report",
     "test": "npm run check && npm run build && npm run test:client && npm run test:server",
     "test:browser": "npm run build && playwright test",
-    "start": "npm run build && uv run --locked mydrop.py",
-    "bundle": "npm run build && uv run --locked --group bundle --extra desktop pyinstaller --onefile --name MyDrop --distpath release --specpath . --add-data static/index.html:static --add-data static/style.css:static --add-data dist/app.js:dist mydrop.py",
+    "start": "npm run build && uv run --locked mydrop",
+    "bundle": "npm run build && uv run --locked --group bundle --extra desktop pyinstaller --onefile --name MyDrop --distpath release --specpath . --copy-metadata mydrop --add-data mydrop/web:mydrop/web mydrop.py",
     "setup": "npm ci && npm run build && uv sync --locked"
   },
   "devDependencies": {

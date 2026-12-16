@@ -18,7 +18,10 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from mydrop import MyDropServer, Settings, local_ip, main, parse_args, show_qr
+from mydrop import MyDropServer, Settings
+from mydrop.cli import main, show_qr
+from mydrop.config import parse_args
+from mydrop.server import local_ip
 
 
 class Transfers(unittest.TestCase):
@@ -131,14 +134,14 @@ class Transfers(unittest.TestCase):
         self.assertEqual(listing["files"][0]["size"], 9)
 
     def test_write_failure_and_retry(self):
-        with patch("mydrop.commit_upload", side_effect=OSError(errno.ENOSPC, "full")):
+        with patch("mydrop.server.commit_upload", side_effect=OSError(errno.ENOSPC, "full")):
             self.assertEqual(self.request("PUT", "retry", b"data")[0], 507)
         self.assertEqual(self.contents(), [])
         self.assertEqual(self.request("PUT", "retry", b"data")[0], 201)
         self.assertEqual(self.request("GET", "retry"), (200, b"data"))
 
     def test_no_hard_links(self):
-        with patch("mydrop.os.link", side_effect=OSError(errno.EPERM, "unsupported")):
+        with patch("mydrop.server.os.link", side_effect=OSError(errno.EPERM, "unsupported")):
             self.assertEqual(self.request("PUT", "test", b"data")[0], 201)
         self.assertEqual(self.request("GET", "test"), (200, b"data"))
 
@@ -338,7 +341,7 @@ class Transfers(unittest.TestCase):
 
     def test_limits(self):
         self.assertEqual(self.request("PUT", "large", bytes(11))[0], 413)
-        with patch("mydrop.shutil.disk_usage", return_value=SimpleNamespace(free=15)):
+        with patch("mydrop.server.shutil.disk_usage", return_value=SimpleNamespace(free=15)):
             with self.server.reserve(7):
                 self.assertEqual(self.request("PUT", "large", bytes(4))[0], 507)
             self.assertEqual(self.contents(), [])
@@ -383,8 +386,8 @@ class Transfers(unittest.TestCase):
     def test_fallback_preserves_existing_files_and_rolls_back_on_failure(self):
         original = self.folder / "notes.txt"
         original.write_bytes(b"original")
-        with patch("mydrop.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
-            with patch("mydrop.os.replace", side_effect=PermissionError):
+        with patch("mydrop.server.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
+            with patch("mydrop.server.os.replace", side_effect=PermissionError):
                 self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 500)
             self.assertEqual(self.contents(), [original])
             self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 201)
@@ -418,6 +421,9 @@ class Transfers(unittest.TestCase):
 
 
 class Startup(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch("mydrop.config.load_settings", return_value=Settings()))
+
     def test_configuration(self):
         settings = Settings(
             folder=Path.cwd(),
@@ -474,7 +480,7 @@ class Startup(unittest.TestCase):
             parse_args(["--folder", ".", "--cert", "public.pem", "--key", "private.pem"])
 
     def test_address_detection_and_fallback(self):
-        with patch("mydrop.socket.socket") as factory:
+        with patch("mydrop.server.socket.socket") as factory:
             sock = factory.return_value.__enter__.return_value
             sock.getsockname.return_value = ("192.0.2.1", 1234)
             self.assertEqual(local_ip(), "192.0.2.1")
@@ -484,8 +490,8 @@ class Startup(unittest.TestCase):
     def test_qr_uses_bound_port_and_session_key(self):
         with (
             patch("sys.argv", ["mydrop.py"]),
-            patch("mydrop.MyDropServer") as factory,
-            patch("mydrop.local_ip", return_value="127.0.0.1"),
+            patch("mydrop.cli.MyDropServer") as factory,
+            patch("mydrop.cli.local_ip", return_value="127.0.0.1"),
             patch("qrcode.QRCode") as qr,
             redirect_stdout(io.StringIO()) as output,
         ):
@@ -519,7 +525,7 @@ class Startup(unittest.TestCase):
 class Desktop(unittest.TestCase):
     def test_tray_actions_and_notifications(self):
         from unittest.mock import MagicMock
-        from desktop import run_tray
+        from mydrop.desktop import run_tray
 
         server, tray = MagicMock(), MagicMock()
         server.settings.folder = Path.cwd()
@@ -539,7 +545,7 @@ class Desktop(unittest.TestCase):
         icon.run.side_effect = use_tray
         with (
             patch.dict("sys.modules", {"PIL": MagicMock(), "pystray": tray}),
-            patch("desktop.webbrowser.open") as launch,
+            patch("mydrop.desktop.webbrowser.open") as launch,
         ):
             run_tray(server, "http://localhost/")
             launch.assert_any_call("http://localhost/")
@@ -550,7 +556,7 @@ class Desktop(unittest.TestCase):
         self.assertIsNone(server.notify)
 
     def test_missing_desktop_extra(self):
-        from desktop import run_tray
+        from mydrop.desktop import run_tray
         with patch.dict("sys.modules", {"pystray": None}):
             with self.assertRaisesRegex(SystemExit, "desktop extra"):
                 run_tray(None, "")

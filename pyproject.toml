@@ -1,12 +1,25 @@
 [project]
 name = "mydrop"
-version = "0.1.0"
+version = "0.2.0"
+description = "Share files and text over your local network"
+readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "filelock>=4.7.0",
+    "platformdirs>=4.16.0",
     "qrcode>=8.3.1",
     "watchfiles>=1.3.0",
 ]
+
+[project.scripts]
+mydrop = "mydrop.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.12,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
 
 [project.optional-dependencies]
 desktop = [
@@ -24,7 +37,7 @@ dev = [
 
 [tool.coverage.run]
 branch = true
-source = ["mydrop", "dropconfig", "storage", "desktop"]
+source = ["mydrop"]
 
 [tool.coverage.report]
 fail_under = 90

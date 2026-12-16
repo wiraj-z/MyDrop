@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-const html = readFileSync("static/index.html", "utf8");
+const html = readFileSync("mydrop/web/index.html", "utf8");
 const fetchList = vi.fn<typeof fetch>();
 const sample = { name: "<img> #猫.txt", size: 1_500_000, modified: 1700000000 };
 const listing = (files: typeof sample[] = [], maxBytes: number | null = null, refresh = 0) =>

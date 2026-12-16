@@ -8,7 +8,7 @@ def run_tray(server, url):
         from PIL import Image, ImageDraw
         from pystray import Icon, Menu, MenuItem
     except ImportError as exc:
-        raise SystemExit("Tray requires a desktop and the desktop extra: uv run --extra desktop mydrop.py --tray") from exc
+        raise SystemExit("Tray requires a desktop and the desktop extra: uv tool install --reinstall '.[desktop]'") from exc
 
     image = Image.new("RGB", (64, 64), "#5845da")
     draw = ImageDraw.Draw(image)
