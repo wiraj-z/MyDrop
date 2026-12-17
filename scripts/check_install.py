@@ -1,0 +1,72 @@
+"""Exercise an installed MyDrop command outside its source directory."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from http.cookiejar import CookieJar
+from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
+
+
+def verify(executable):
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root / "config"),
+                   XDG_STATE_HOME=str(root / "state"), USERPROFILE=tmp)
+        elsewhere = root / "another directory"
+        elsewhere.mkdir()
+
+        def run(*args, cwd=root):
+            result = subprocess.run(
+                [executable, *args], cwd=cwd, env=env, capture_output=True,
+                text=True, timeout=45,
+            )
+            if result.returncode:
+                raise RuntimeError(result.stderr)
+            return result.stdout
+
+        print(run("--version").strip())
+        output = run("start", "--background", "--host", "127.0.0.1",
+                     "--approve", "--folder", "inbox", "--port", "0")
+        pid = re.search(r"Background PID (\d+)", output)[1]
+        target = ["--pid", pid]
+        try:
+            url = re.search(r"http://127\.0\.0\.1:\d+/[^\s]+/", output)[0]
+            assert url in run("qr", *target, cwd=elsewhere)
+            status = run("status", *target, cwd=elsewhere)
+            assert "running" in status and url not in status
+            browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
+
+            def read(path="", **options):
+                with browser.open(Request(url + path, **options), timeout=5) as response:
+                    return response.read()
+
+            challenge = re.search(r'name=id value="([^"]+)"', read().decode())[1]
+            pending = run("devices", *target)
+            code = re.search(rf"{challenge[:6]}\s+(\w+)", pending)[1]
+            form = urlencode({"id": challenge, "code": code}).encode()
+            assert b"Choose files" in read(data=form)
+            assert b"Upload-Id" in read("_app/app.js")
+            assert b"#drop" in read("_app/style.css")
+            read("sample.txt", data=b"Hello", method="PUT")
+            assert (root / "inbox/sample.txt").read_bytes() == b"Hello"
+            assert read("sample.txt") == b"Hello"
+            read("_app/clipboard", data="Hello 📝".encode(), method="PUT", headers={"If-Match": '"0"'})
+            assert json.loads(read("_app/files"))["clipboard"]["text"] == "Hello 📝"
+        finally:
+            run("stop", *target, cwd=elsewhere)
+        assert "No running" in run("status", *target)
+        print("Verified background launch, pairing, bundled assets, transfers and shutdown.")
+
+
+if __name__ == "__main__":
+    command = sys.argv[1] if len(sys.argv) > 1 else "mydrop"
+    path = Path(shutil.which(command) or command).absolute()
+    if os.name == "nt" and path.suffix.lower() != ".exe":
+        path = path.with_suffix(".exe")
+    verify(str(path))

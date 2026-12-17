@@ -4,37 +4,69 @@ Share files directly between a computer and a browser on the same trusted networ
 
 **Keep the link private.** By default anyone with it can upload and download files, and HTTP is unencrypted. Use a dedicated folder. Add `--approve` to require a one-time code for each browser. Use a trusted certificate and key for HTTPS.
 
-[Quick start](#quick-start) · [Shared clipboard](#shared-clipboard) · [Transfers](#transfers) · [Access controls](#access-controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
+[Quick start](#quick-start) · [Session commands](#session-commands) · [Shared clipboard](#shared-clipboard) · [Transfers](#transfers) · [Access controls](#access-controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
 ## Quick start
 
-### Using a standalone build
-
-Run `MyDrop` from a terminal on the computer that holds your files. On Windows use `MyDrop.exe`. The executable includes the browser client, creates a `MyDrop` folder in your home directory and accepts the same options as the source version. See [Development](#development) to build one for your platform.
-
-### Running from source
-
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and [Node.js with npm](https://nodejs.org/en/download). Use Python 3.13 or 3.14 and Node.js 24.15 or newer in the 24.x series. If necessary, install Python with `uv python install 3.14`.
-
-From the repository root, run the setup command once per checkout. It installs locked dependencies and builds the TypeScript client.
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.13 or 3.14. From the repository root, install the command once for your account.
 
 ```sh
-npm run setup
+uv tool install .
 ```
 
-Start a session with browser approval enabled.
+For tray support, use `uv tool install '.[desktop]'` instead. The package includes the compiled browser client. Node.js is needed only for frontend development and rebuilding the client.
+
+Now start MyDrop **from any directory**.
 
 ```sh
-uv run mydrop.py --approve
+mydrop
 ```
 
-1. Connect your phone and computer to the same trusted network.
+1. Connect both devices to the same trusted network.
 2. Scan the terminal QR code or open the full URL, including the trailing slash.
-3. Match the request ID on the phone with the ID printed in the terminal. Enter the corresponding one-time code on the phone. With default settings it expires after 30 seconds.
-4. Keep the terminal open. It prints the folder where files are stored. From source, this defaults to `shared/` beside `mydrop.py`.
-5. Press **Ctrl+C** to stop accepting requests. MyDrop waits for active requests to finish and removes unfinished uploads. Completed files stay on disk.
+3. Files go into **`~/MyDrop/shared`** by default. Launching from a different directory does not change the shared folder.
+4. Press **Ctrl+C** to stop accepting requests. Completed files stay on disk.
 
-To launch without pairing, run `uv run mydrop.py`. Each launch creates a fresh link and may select a different port.
+Use `mydrop --approve` for browser pairing. Match the request ID in the browser to the terminal output and enter the corresponding one-time code. The default code lifetime is 30 seconds.
+
+**Existing files stay in place when upgrading.** To continue sharing your old folder, set `sharing.folder` in the [configuration file](#configuration) or pass its absolute path with `--folder`.
+
+### Session commands
+
+To keep sharing after closing your terminal, start a background session.
+
+```sh
+mydrop start --background --approve
+```
+
+| Command | Purpose |
+| --- | --- |
+| `mydrop` or `mydrop start` | Start in the foreground. Each launch creates a new session link. |
+| `mydrop status` | Show running sessions, process IDs, sharing modes and folders. |
+| `mydrop devices` | List browsers with live event streams and pending pairing codes. |
+| `mydrop qr` | Print the QR code and link again. |
+| `mydrop open` | Open the session page in the computer’s browser. |
+| `mydrop stop` | Stop accepting requests and allow in-flight requests to finish. |
+| `mydrop config` | Show effective settings and the paths for configuration and state. |
+| `mydrop config --init` | Create the settings file without replacing an existing one. |
+| `mydrop --help` or `mydrop --version` | Show options or the installed version. |
+
+One background session can run alongside foreground sessions. When several are active, select one by its process ID, for example `mydrop qr --pid 1234` or `mydrop stop --pid 1234`. For an expired session, stop and start again to generate a new link. Use the tray in a foreground session. If your config enables it, add `--no-tray` to a background launch.
+
+The commands use a separate, authenticated loopback connection on the host. Treat the state directory as private. On Linux the default location is `~/.local/state/mydrop/`. Background errors and optional verbose request logs go to `logs/mydrop.log` inside it. Pairing codes are available through `mydrop devices`.
+
+### Updating or uninstalling
+
+To update a regular install after pulling changes, run `uv tool install --reinstall .` from the checkout. For tray support, use `uv tool install --reinstall '.[desktop]'`. Stop active sessions before replacing or removing the command. Run `uv tool uninstall mydrop` from any directory to remove a uv installation. This leaves the shared files and user settings in place.
+
+### Standalone installation
+
+If you have a native [standalone build](#development), keep the installer beside its executable and choose one installation method per machine.
+
+- **Linux or macOS** — Run `sh install.sh` from the release directory. The command goes in `~/.local/bin` unless `XDG_BIN_HOME` is set. Ensure the directory is on your PATH.
+- **Windows** — Run `.\install.ps1` in PowerShell from the release directory. It installs into `%LOCALAPPDATA%\Programs\MyDrop` and adds that directory to the user PATH. Open a new terminal.
+
+Both installers refuse to replace an existing destination. To remove a standalone installation, stop sharing and remove the installed executable. On Windows also remove its directory from your user PATH. You can run the executable directly without installing it.
 
 ## Shared clipboard
 
@@ -74,37 +106,60 @@ The file list uses server-sent events while the page is visible. A timed refresh
 
 By default, the server selects a local IPv4 address, generates a new secret link and expires it after 30 minutes of inactivity. Background listing and event requests do not extend the session. Restart to get a fresh link. Use `--host` to select a particular interface when a VPN or multiple connections affect detection.
 
-Only regular files in the shared folder are listed by default. Dot-prefixed names, Windows hidden files, symbolic links and junctions are excluded. **Enabling `--folders` also shares existing subfolders** and permits nested uploads. The top-level `_app/` directory is reserved for application routes. Git ignores the default `shared/` folder. Add any custom folder inside the repository to `.gitignore` yourself.
+Only regular files in the shared folder are listed by default. Dot-prefixed names, Windows hidden files, symbolic links and junctions are excluded. **Enabling `--folders` also shares existing subfolders** and permits nested uploads. The top-level `_app/` directory is reserved for application routes. Add any custom folder inside the repository to `.gitignore` yourself.
 
 For an upload-only inbox, combine approval with receive mode. Visitors cannot list or download the folder contents.
 
 ```sh
-uv run mydrop.py --approve --mode receive --folder "./Inbox"
+mydrop --approve --mode receive --folder "./Inbox"
 ```
 
 For HTTPS, supply a PEM certificate chain trusted by your devices and its private key. Store both outside the shared folder. The certificate must cover the address in the URL. Pairing controls access but does not encrypt HTTP.
 
 ```sh
-uv run mydrop.py --approve --cert ./cert.pem --key ./key.pem
+mydrop --approve --cert ./cert.pem --key ./key.pem
 ```
 
 ### Desktop controls
 
-From source, run the optional tray integration with the desktop dependencies.
+With the desktop extra or standalone build, start a tray session using the following command.
 
 ```sh
-uv run --extra desktop mydrop.py --tray --approve
+mydrop --tray --approve
 ```
 
 The tray menu opens MyDrop or the shared folder, lists IP addresses of browsers with active event streams, and stops sharing. Upload notifications depend on native tray support. Background tabs and browsers using fallback polling may be absent from the list. Keep the terminal accessible for QR codes and approval requests.
 
 ## Configuration
 
-Run `uv run mydrop.py --help` for the current options.
+Run `mydrop config --init` once to create a starter file. Edit the file printed by `mydrop config`, then restart the session. MyDrop uses the platform’s user configuration directory, normally `~/.config/mydrop/config.toml` on Linux. No file is required for default settings.
+
+Command-line options override the TOML file, which overrides built-in defaults. Relative paths in TOML start at the configuration directory. Relative paths on the command line start in your current working directory. For example, this configuration requires browser approval and changes the shared folder.
+
+```toml
+[server]
+host = "auto"
+port = 0
+timeout = 30
+
+[sharing]
+folder = "~/MyDrop/inbox"
+mode = "both"
+approval = true
+
+[clipboard]
+enabled = true
+max_bytes = 65536
+
+[desktop]
+tray = false
+```
+
+Use `--no-approve`, `--no-folders`, `--no-verbose` or `--no-tray` to override a saved switch for one launch. Run `mydrop --help` for all startup options.
 
 | Option | Default | Purpose |
 | --- | --- | --- |
-| `--folder PATH` | `shared/` from source | Create or share a directory. Relative paths start at the current working directory. |
+| `--folder PATH` | `~/MyDrop/shared` | Create or share a directory. Relative paths start at the current working directory. |
 | `--host ADDRESS` | `auto` | Select the LAN address. Use `127.0.0.1` for local testing or explicitly select `0.0.0.0` for all IPv4 interfaces. |
 | `--port PORT` | `0` | Pick an available port or request a specific port from 1 to 65535. |
 | `--mode MODE` | `both` | From the host’s perspective, `send` allows downloads only and `receive` allows uploads only. |
@@ -126,37 +181,43 @@ Run `uv run mydrop.py --help` for the current options.
 For example, limit each upload to 100 MB and leave 1 GB free.
 
 ```sh
-uv run mydrop.py --max-bytes 100000000 --reserve-bytes 1000000000
+mydrop --max-bytes 100000000 --reserve-bytes 1000000000
 ```
 
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
+| Command not found | For a uv install, check `uv tool dir --bin`, run `uv tool update-shell` if needed and restart your shell. |
+| Background startup failed | Check `mydrop status` and the log under the state path shown by `mydrop config`. |
 | Phone cannot connect | Check the Wi-Fi network, guest isolation, VPN, local firewall and address. Restart with `--host` followed by the computer’s Wi-Fi IPv4 address. |
 | QR code is unreadable | Type the full terminal URL into the browser. Use the latest link after every restart. |
 | Approval fails | Reopen the original link to request a fresh code. Check the matching ID and allow cookies. |
 | Server is busy | Wait for other transfers to finish, then retry. Check whether another instance is writing to this folder. |
-| Client is missing or stale | Run `npm run setup` from the repository root, restart and reload the page. |
+| Client is missing or stale | Reinstall the tool after updating the checkout. In an editable install, run `npm run build` after changing TypeScript. |
 | Low disk space | Check free space, the per-file cap and the reserve setting. Retry after freeing space. |
 | Transfer times out | Check connectivity. Increase `--timeout` if the network regularly pauses. |
 | Tray unavailable | Use the desktop extra in a graphical session or omit `--tray` for terminal operation. |
 
 ## Development
 
-The Python HTTP server serves a TypeScript client bundled with esbuild. Edit the source files under `static/`. Generated files under `dist/` are ignored by Git.
+Use Node.js 24.15 or newer in the 24.x series with npm and uv. Run `npm run setup` from the repository root to install dependencies and build the browser client. For an editable command that follows Python changes in this checkout, use `uv tool install --editable .`. Add `--reinstall` when switching from a regular installation.
+
+Edit TypeScript in `static/` and HTML and CSS in `mydrop/web/`. Run `npm run build` to regenerate the bundled `mydrop/web/app.js` and commit it with the TypeScript changes. CI checks that the bundle is current. Run `uv build --wheel` to package the Python code and browser assets.
 
 | Path | Purpose |
 | --- | --- |
-| [mydrop.py](mydrop.py) | Session lifecycle, HTTP endpoints, approval and live events |
-| [dropconfig.py](dropconfig.py) | CLI options and validation |
-| [storage.py](storage.py) | File paths, upload state, locking, checksum verification and byte ranges |
-| [desktop.py](desktop.py) | Optional tray integration |
+| [mydrop/cli.py](mydrop/cli.py) and [mydrop/session.py](mydrop/session.py) | Commands, local controls and background lifecycle |
+| [mydrop/server.py](mydrop/server.py) | HTTP endpoints, approval and live events |
+| [mydrop/config.py](mydrop/config.py) | CLI options and validation |
+| [mydrop/storage.py](mydrop/storage.py) | File paths, upload state, locking, checksum verification and byte ranges |
+| [mydrop/desktop.py](mydrop/desktop.py) | Optional tray integration |
 | [static/app.ts](static/app.ts) and [static/transfer.ts](static/transfer.ts) | Browser interface, queue and transfer protocol |
 | [test_mydrop.py](test_mydrop.py), [tests/](tests/) and [e2e/](e2e/) | Server, client and browser tests |
+| [test_cli.py](test_cli.py) and [check_install.py](scripts/check_install.py) | Command, configuration and installation checks |
 | [checks.yml](.github/workflows/checks.yml) | CI for Linux, Windows and macOS |
 
-Use `npm start` to rebuild and launch the server. Pass options after `--`, for example `npm start -- --approve`. Use `npm run bundle` to build the standalone executable under `release/` on the target operating system.
+Use `npm start` to rebuild and launch the server. Pass options after `--`, for example `npm start -- --approve`. Use `npm run bundle` to build the standalone executable and installer under `release/` on the target operating system. The old `uv run mydrop.py` entry point remains available.
 
 ### Verification
 
@@ -165,4 +226,5 @@ After setup, run `npm test` to check TypeScript, build the client and run both c
 - `npm run test:client` runs Vitest with jsdom. Statements, branches, functions and lines must each reach 90%. Open `coverage/index.html` for details.
 - `npm run test:server` runs Python unittest with coverage.py. The combined statement and branch score must reach 90%. Build the client first when running this alone.
 - `npx playwright install --with-deps chromium webkit` prepares supported hosts for `npm run test:browser`. The tests simulate a lost acknowledgement, retry, verify bytes, check live updates and run axe accessibility checks in desktop Chromium, Android emulation and iPhone-sized WebKit.
+- `python3 scripts/check_install.py` exercises the installed command in a temporary directory using loopback, pairing, a file upload and clipboard sharing. Stop any existing background instance before running it.
 - `uv run benchmark.py --workers 4 --mib 16` measures parallel plain HTTP transfers on loopback. It does not measure Wi-Fi speed or browser hashing overhead.
