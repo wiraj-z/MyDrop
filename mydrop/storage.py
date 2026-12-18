@@ -1,18 +1,20 @@
-"""Shared file naming, partial uploads and download ranges."""
-from contextlib import contextmanager, suppress
+"""File visibility, collision-free naming and partial upload storage."""
+
 import errno
-import secrets
-import stat
 import hashlib
 import os
 import re
+import secrets
 import shutil
+import stat
 import tempfile
 import threading
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from filelock import FileLock, Timeout
+
 
 def commit_upload(folder, tmp_path, name):
     """Move tmp_path into folder under name without ever overwriting a file."""
@@ -44,9 +46,12 @@ def commit_upload(folder, tmp_path, name):
 
 
 def valid_name(name):
-    return (name not in {"", ".", ".."} and not name.startswith(".")
-            and not any(c in name for c in "/\\\x00:")
-            and not Path(name).drive)
+    return (
+        name not in {"", ".", ".."}
+        and not name.startswith(".")
+        and not any(c in name for c in "/\\\x00:")
+        and not Path(name).drive
+    )
 
 
 def hidden_on_windows(path):
@@ -84,21 +89,8 @@ def shared_files(settings):
                 yield name, path
             elif settings.folders and path.is_dir() and name != "_app":
                 yield from visit(path)
+
     yield from visit(settings.folder)
-
-
-def byte_range(header, size):
-    if not header:
-        return 0, size
-    match = re.fullmatch(r"bytes=([0-9]*)-([0-9]*)", header)
-    if not match:
-        raise ValueError
-    first, last = match.groups()
-    start = int(first) if first else max(0, size - int(last))
-    stop = min(size, int(last) + 1) if first and last else size
-    if start >= stop:
-        raise ValueError
-    return start, stop
 
 
 @dataclass
@@ -113,6 +105,7 @@ class Transfer:
 
 class Transfers:
     """Keep retry state for this session. Never reuse a client ID as a path."""
+
     def __init__(self, folder):
         self.folder = folder
         self.items = {}
@@ -120,8 +113,9 @@ class Transfers:
         # Servers sharing a folder coordinate active reservations, including
         # plain PUTs. Keep the lock outside the public file listing.
         key = hashlib.sha256(os.fsencode(folder.resolve())).hexdigest()
-        self.writer = FileLock(Path(tempfile.gettempdir()) / f"mydrop-{key}.lock",
-                               thread_local=False, blocking=False)
+        self.writer = FileLock(
+            Path(tempfile.gettempdir()) / f"mydrop-{key}.lock", thread_local=False, blocking=False
+        )
 
         self.writers = 0
         self.owner = secrets.token_hex(16)
@@ -131,7 +125,9 @@ class Transfers:
         self.lease.acquire()
         # Only clean files with a matching abandoned MyDrop session lock.
         for marker in self.folder.glob(".upload-*.lock"):
-            if marker.name == Path(self.lease.lock_file).name or not re.fullmatch(r"\.upload-[a-f0-9]{32}\.lock", marker.name):
+            if marker.name == Path(self.lease.lock_file).name or not re.fullmatch(
+                r"\.upload-[a-f0-9]{32}\.lock", marker.name
+            ):
                 continue
             if marker.is_symlink():
                 continue
@@ -143,8 +139,9 @@ class Transfers:
                 marker.unlink(missing_ok=True)
 
     def temporary(self):
-        return tempfile.NamedTemporaryFile(dir=self.folder, prefix=f".upload-{self.owner}-",
-                                           suffix=".tmp", delete=False)
+        return tempfile.NamedTemporaryFile(
+            dir=self.folder, prefix=f".upload-{self.owner}-", suffix=".tmp", delete=False
+        )
 
     @contextmanager
     def writing(self):

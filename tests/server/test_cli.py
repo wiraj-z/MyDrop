@@ -31,7 +31,7 @@ class Configuration(unittest.TestCase):
         self.assertIn(str(state_dir()), output.getvalue())
         self.assertEqual(tomllib.loads(output.getvalue())["sharing"]["mode"], "both")
         self.assertEqual(parse_args([]), Settings())
-        self.write('[server]\nport = 4444')
+        self.write("[server]\nport = 4444")
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             main(["config", "--init"])
         self.assertEqual(parse_args([]).port, 4444)
@@ -68,10 +68,21 @@ tray = true
         self.assertEqual(cli.timeout, 42)
 
     def test_invalid_values(self):
-        for text in ["[broken", "a = 1", "[server]\nport = true", "[sharing]\nmode = 'x'",
-                     "[clipboard]\nenabled = 1", "[server]\nunknown = 4", "[sharing]\nfolder = ''"]:
+        for text in [
+            "[broken",
+            "a = 1",
+            "[server]\nport = true",
+            "[sharing]\nmode = 'x'",
+            "[clipboard]\nenabled = 1",
+            "[server]\nunknown = 4",
+            "[sharing]\nfolder = ''",
+        ]:
             self.write(text)
-            with self.subTest(text=text), self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
+            with (
+                self.subTest(text=text),
+                self.assertRaises(SystemExit),
+                redirect_stderr(io.StringIO()),
+            ):
                 parse_args([])
 
 
@@ -80,7 +91,9 @@ class Commands(unittest.TestCase):
         tmp = self.enterContext(tempfile.TemporaryDirectory())
         self.home = Path(tmp)
         self.enterContext(patch("mydrop.config.user_state_path", return_value=self.home / "state"))
-        self.enterContext(patch("mydrop.config.user_config_path", return_value=self.home / "config"))
+        self.enterContext(
+            patch("mydrop.config.user_config_path", return_value=self.home / "config")
+        )
 
     def output(self, *args):
         with redirect_stdout(io.StringIO()) as out:
@@ -91,6 +104,7 @@ class Commands(unittest.TestCase):
         import os
         import threading
         import time
+
         from mydrop import MyDropServer
         from mydrop.session import manage, query, registry, sessions
 
@@ -145,12 +159,15 @@ class Commands(unittest.TestCase):
 
     def test_background_launch_and_options(self):
         from unittest.mock import MagicMock
+
         from mydrop.session import start_background
 
         info = {"background": True, "pid": 123, "url": "http://localhost/", "folder": "inbox"}
-        with patch("mydrop.session.sessions", return_value=[("record", info)]):
-            with self.assertRaisesRegex(SystemExit, "already running"):
-                start_background([])
+        with (
+            patch("mydrop.session.sessions", return_value=[("record", info)]),
+            self.assertRaisesRegex(SystemExit, "already running"),
+        ):
+            start_background([])
         child = MagicMock()
         child.poll.return_value = None
         with (
@@ -164,9 +181,11 @@ class Commands(unittest.TestCase):
             self.assertNotIn("--background", create.call_args.args[0])
             self.assertTrue((state_dir() / "logs/mydrop.log").is_file())
         child.poll.return_value = 1
-        with patch("mydrop.session.subprocess.Popen", return_value=child):
-            with self.assertRaisesRegex(SystemExit, "startup"):
-                start_background([])
+        with (
+            patch("mydrop.session.subprocess.Popen", return_value=child),
+            self.assertRaisesRegex(SystemExit, "startup"),
+        ):
+            start_background([])
 
     def test_command_errors(self):
         with self.assertRaisesRegex(SystemExit, "tray"):
@@ -175,6 +194,9 @@ class Commands(unittest.TestCase):
             main(["bad"])
         with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
             main(["--folder", str(state_dir())])
-        with patch("mydrop.cli.sessions", return_value=[("one", {}), ("two", {})]):
-            with self.assertRaises(SystemExit), redirect_stderr(io.StringIO()):
-                main(["stop"])
+        with (
+            patch("mydrop.cli.sessions", return_value=[("one", {}), ("two", {})]),
+            self.assertRaises(SystemExit),
+            redirect_stderr(io.StringIO()),
+        ):
+            main(["stop"])

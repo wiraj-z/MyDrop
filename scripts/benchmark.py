@@ -1,4 +1,5 @@
 """Measure concurrent loopback transfers using synthetic data and a temporary folder."""
+
 import argparse
 import tempfile
 import threading
@@ -13,8 +14,9 @@ from mydrop import MyDropServer, Settings
 def benchmark(size_mib, workers):
     data = bytes(range(256)) * (size_mib * 4096)
     with tempfile.TemporaryDirectory() as folder:
-        settings = Settings(folder=Path(folder), host="127.0.0.1",
-                            uploads=workers, connections=workers * 2)
+        settings = Settings(
+            folder=Path(folder), host="127.0.0.1", uploads=workers, connections=workers * 2
+        )
         with MyDropServer(settings) as server:
             listener = threading.Thread(target=server.serve_forever)
             listener.start()
@@ -22,7 +24,9 @@ def benchmark(size_mib, workers):
             def transfer(method, index):
                 conn = HTTPConnection(*server.server_address, timeout=settings.timeout)
                 try:
-                    conn.request(method, f"/{server.key}/{index}", data if method == "PUT" else None)
+                    conn.request(
+                        method, f"/{server.key}/{index}", data if method == "PUT" else None
+                    )
                     with conn.getresponse() as response:
                         if response.status != (201 if method == "PUT" else 200):
                             raise RuntimeError(f"{method} returned {response.status}")
@@ -37,7 +41,9 @@ def benchmark(size_mib, workers):
                         start = time.perf_counter()
                         list(pool.map(transfer, [method] * workers, range(workers)))
                         duration = time.perf_counter() - start
-                        print(f"{method}: {size_mib * workers / duration:.1f} MiB/s ({workers} × {size_mib} MiB)")
+                        print(
+                            f"{method}: {size_mib * workers / duration:.1f} MiB/s ({workers} × {size_mib} MiB)"
+                        )
             finally:
                 server.shutdown()
                 listener.join()

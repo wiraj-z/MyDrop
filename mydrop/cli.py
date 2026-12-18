@@ -8,7 +8,8 @@ import webbrowser
 from contextlib import suppress
 
 from .config import parse_args, show_config
-from .server import ASSETS, MyDropServer, local_ip
+from .http.handler import ASSETS
+from .server import MyDropServer, local_ip
 from .session import manage, query, sessions, start_background
 
 
