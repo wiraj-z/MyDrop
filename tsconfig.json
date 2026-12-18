@@ -5,11 +5,13 @@
     "moduleResolution": "bundler",
     "types": [],
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "rootDir": "static",
+    "rootDir": "frontend",
     "outDir": "dist",
     "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
     "noEmitOnError": true,
     "noUncheckedIndexedAccess": true
   },
-  "include": ["static/**/*.ts"]
+  "include": ["frontend/**/*.ts"]
 }

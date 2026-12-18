@@ -2,7 +2,7 @@
   "name": "mydrop",
   "private": true,
   "scripts": {
-    "build": "tsc --noEmit && esbuild static/app.ts --bundle --format=esm --target=es2022 --minify --outfile=mydrop/web/app.js",
+    "build": "tsc --noEmit && esbuild frontend/main.ts --bundle --format=esm --target=es2022 --minify --outfile=mydrop/web/app.js",
     "check": "tsc --noEmit && tsc -p tsconfig.test.json",
     "test:client": "vitest run --coverage",
     "test:server": "uv run --locked coverage run -m unittest && uv run --locked coverage report",

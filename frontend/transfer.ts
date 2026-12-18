@@ -12,7 +12,9 @@ export function createJob(file: File): Job {
 }
 
 export function discard(job: Job): void {
-  void fetch("_app/partial", { method: "DELETE", headers: { "Upload-Id": job.id } }).catch(() => {});
+  void fetch("_app/partial", { method: "DELETE", headers: { "Upload-Id": job.id } }).catch(
+    () => {},
+  );
 }
 
 const errors: Record<number, string> = {
@@ -26,8 +28,12 @@ const errors: Record<number, string> = {
   507: "Insufficient space on the receiving device",
 };
 
-export async function upload(job: Job, chunkBytes: number, signal: AbortSignal,
-                             progress: (loaded: number) => void): Promise<string> {
+export async function upload(
+  job: Job,
+  chunkBytes: number,
+  signal: AbortSignal,
+  progress: (loaded: number) => void,
+): Promise<string> {
   const { file, id } = job;
   const path = encodeURIComponent(file.webkitRelativePath || file.name);
   for (;;) {
@@ -42,7 +48,7 @@ export async function upload(job: Job, chunkBytes: number, signal: AbortSignal,
       request.setRequestHeader("Upload-Length", String(file.size));
       request.setRequestHeader("Upload-Offset", String(job.offset));
       request.setRequestHeader("Upload-SHA256", digest);
-      request.upload.onprogress = event => {
+      request.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total) progress(job.offset + event.loaded);
       };
       const abort = () => request.abort();
@@ -53,12 +59,14 @@ export async function upload(job: Job, chunkBytes: number, signal: AbortSignal,
       request.onabort = () => reject(signal.reason);
       request.send(part);
     });
-    if (response.status === 201) return decodeURIComponent(response.getResponseHeader("Location") || path);
+    if (response.status === 201)
+      return decodeURIComponent(response.getResponseHeader("Location") || path);
     if (response.status !== 204) {
       throw new Error(errors[response.status] ?? "Upload failed (HTTP " + response.status + ")");
     }
     const next = Number(response.getResponseHeader("Upload-Offset"));
-    if (next !== job.offset + part.size || next >= file.size) throw new Error("Invalid upload offset");
+    if (next !== job.offset + part.size || next >= file.size)
+      throw new Error("Invalid upload offset");
     job.offset = next;
   }
 }

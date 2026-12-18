@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, expect, vi } from "vitest";
 
+import { startApp } from "../../frontend/app";
+
 const html = readFileSync("mydrop/web/index.html", "utf8");
 export const fetchList = vi.fn<typeof fetch>();
 export const sample = { name: "<img> #猫.txt", size: 1_500_000, modified: 1700000000 };
@@ -55,7 +57,6 @@ export function drop(files: File[]) {
 export const settle = () => vi.advanceTimersByTimeAsync(0);
 
 beforeEach(async () => {
-  vi.resetModules();
   vi.useFakeTimers();
   document.body.innerHTML = new DOMParser().parseFromString(html, "text/html").body.innerHTML;
   vi.stubGlobal(
@@ -64,17 +65,9 @@ beforeEach(async () => {
   );
   vi.stubGlobal("XMLHttpRequest", Upload);
   Upload.requests = [];
-  // Keep module-level listeners scoped to this test's page.
-  const controller = new AbortController();
-  for (const target of [window, document]) {
-    const listen = target.addEventListener.bind(target);
-    vi.spyOn(target, "addEventListener").mockImplementation((type, callback) =>
-      listen(type, callback, { signal: controller.signal }),
-    );
-  }
-  await import("../../static/app");
+  const stop = startApp();
   await settle();
-  return () => controller.abort();
+  return stop;
 });
 
 afterEach(() => {

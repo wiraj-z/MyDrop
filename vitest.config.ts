@@ -6,7 +6,7 @@ export default defineConfig({
     environment: "jsdom",
     coverage: {
       provider: "v8",
-      include: ["static/**/*.ts"],
+      include: ["frontend/**/*.ts"],
       reporter: ["text", "html"],
       thresholds: { lines: 90, statements: 90, functions: 90, branches: 90 },
     },
