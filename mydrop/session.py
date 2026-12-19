@@ -36,9 +36,14 @@ class Control(socketserver.StreamRequestHandler):
             if not secrets.compare_digest(token, self.server.token.encode()):
                 return
             app = self.server.app
-            info = {"pid": os.getpid(), "expired": bool(app.expired()),
-                    "folder": str(app.settings.folder), "mode": app.settings.mode,
-                    "background": self.server.background, "approval": app.settings.approve}
+            info = {
+                "pid": os.getpid(),
+                "expired": bool(app.expired()),
+                "folder": str(app.settings.folder),
+                "mode": app.settings.mode,
+                "background": self.server.background,
+                "approval": app.settings.approve,
+            }
             if command == b"link" and not info["expired"]:
                 info["url"] = self.server.url
             elif command == b"devices":
@@ -46,7 +51,8 @@ class Control(socketserver.StreamRequestHandler):
                     info["peers"] = sorted(app.peers.values())
                 with app.approval_lock:
                     info["pending"] = [
-                        f"{key[:6]}  {code}" for key, (code, created) in app.pairings.items()
+                        f"{key[:6]}  {code}"
+                        for key, (code, created) in app.pairings.items()
                         if time.monotonic() - created < app.settings.timeout and not info["expired"]
                     ]
             self.wfile.write(json.dumps(info).encode() + b"\n")
@@ -101,8 +107,11 @@ def query(record, command="status"):
 
 def sessions(pid=None):
     records = registry().glob("*.json")
-    return [(record, info) for record in records
-            if (pid is None or record.stem == str(pid)) and (info := query(record))]
+    return [
+        (record, info)
+        for record in records
+        if (pid is None or record.stem == str(pid)) and (info := query(record))
+    ]
 
 
 def start_background(argv):
@@ -116,20 +125,29 @@ def start_background(argv):
 
 def _launch(argv):
     if any(info["background"] for _, info in sessions()):
-        raise SystemExit("A background session is already running. Use mydrop status or mydrop stop.")
+        raise SystemExit(
+            "A background session is already running. Use mydrop status or mydrop stop."
+        )
     logs = state_dir() / "logs"
     logs.mkdir(mode=0o700, exist_ok=True)
     log = logs / "mydrop.log"
     command = [sys.executable]
     if not getattr(sys, "frozen", False):
         command.extend(["-I", "-m", "mydrop"])
-    options = ({"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-               if os.name == "nt" else {"start_new_session": True})
+    options = (
+        {"creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
+        if os.name == "nt"
+        else {"start_new_session": True}
+    )
     env = dict(os.environ, MYDROP_DETACHED="1", PYINSTALLER_RESET_ENVIRONMENT="1")
     with log.open("ab") as errors:
         child = subprocess.Popen(
-            command + argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-            stderr=errors, env=env, **options,
+            command + argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=errors,
+            env=env,
+            **options,
         )
     deadline = time.monotonic() + 30
     while child.poll() is None and time.monotonic() < deadline:

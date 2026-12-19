@@ -1,0 +1,9 @@
+mydrop/web/app.js
+package-lock.json
+build/
+dist/
+release/
+coverage/
+test-results/
+playwright-report/
+.venv/

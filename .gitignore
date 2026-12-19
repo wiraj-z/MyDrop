@@ -14,3 +14,5 @@ playwright-report/
 release/
 build/
 /MyDrop.spec
+
+.ruff_cache/

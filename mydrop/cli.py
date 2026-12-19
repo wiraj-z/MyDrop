@@ -70,7 +70,9 @@ def control(command, args):
 
 def run(settings, detached):
     if not all(asset.is_file() for asset, _ in ASSETS.values()):
-        raise SystemExit("Missing browser assets. Reinstall MyDrop or run npm run build in the checkout.")
+        raise SystemExit(
+            "Missing browser assets. Reinstall MyDrop or run npm run build in the checkout."
+        )
     with MyDropServer(settings) as server:
         server.detached = detached
         ip, port = server.server_address
@@ -89,6 +91,7 @@ def run(settings, detached):
         with manage(server, url, detached), suppress(KeyboardInterrupt):
             if settings.tray:
                 from .desktop import run_tray
+
                 run_tray(server, url)
             else:
                 server.serve_forever()
@@ -111,7 +114,9 @@ def main(argv=None):
     try:
         if background and not detached:
             if settings.tray:
-                raise SystemExit("Use --no-tray with --background. The tray runs in the foreground.")
+                raise SystemExit(
+                    "Use --no-tray with --background. The tray runs in the foreground."
+                )
             info = start_background(args)
             show_link(info["url"])
             print(f"Background PID {info['pid']}. Files are kept in: {info['folder']}")

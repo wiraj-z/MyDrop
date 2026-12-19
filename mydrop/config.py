@@ -4,10 +4,11 @@ import argparse
 import json
 import math
 import tomllib
-from platformdirs import user_config_path, user_state_path
-from importlib.metadata import version
 from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
+
+from platformdirs import user_config_path, user_state_path
 
 ROOT = Path(__file__).resolve().parent
 
@@ -38,14 +39,27 @@ class Settings:
 # TOML section and key names map to the same settings as CLI flags.
 SECTIONS = {
     "server": {
-        name: name for name in (
-            "host", "port", "connections", "timeout", "refresh", "expire",
-            "cert", "key", "verbose",
+        name: name
+        for name in (
+            "host",
+            "port",
+            "connections",
+            "timeout",
+            "refresh",
+            "expire",
+            "cert",
+            "key",
+            "verbose",
         )
     },
     "sharing": {
-        "approval": "approve", "folder": "folder", "mode": "mode", "folders": "folders",
-        "uploads": "uploads", "chunk_bytes": "chunk_bytes", "max_bytes": "max_bytes",
+        "approval": "approve",
+        "folder": "folder",
+        "mode": "mode",
+        "folders": "folders",
+        "uploads": "uploads",
+        "chunk_bytes": "chunk_bytes",
+        "max_bytes": "max_bytes",
         "reserve_bytes": "reserve_bytes",
     },
     "clipboard": {"max_bytes": "text_bytes"},
@@ -106,8 +120,14 @@ def format_settings(settings):
 
 
 def show_config(argv):
-    parser = argparse.ArgumentParser(prog="mydrop config", description="Show effective TOML settings.")
-    parser.add_argument("--init", action=argparse.BooleanOptionalAction, help="Create a starter file without overwriting one")
+    parser = argparse.ArgumentParser(
+        prog="mydrop config", description="Show effective TOML settings."
+    )
+    parser.add_argument(
+        "--init",
+        action=argparse.BooleanOptionalAction,
+        help="Create a starter file without overwriting one",
+    )
     args = parser.parse_args(argv)
     path = config_path()
     if args.init:
@@ -124,18 +144,18 @@ def show_config(argv):
 
 def parse_args(argv=None):
     parser = argparse.ArgumentParser(
-        prog="mydrop", description=__doc__, formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+        prog="mydrop",
+        description=__doc__,
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
         epilog="Commands: start [--background], status, devices, qr, open, stop, config [--init]. "
-               "With no command, start sharing in the foreground.",
+        "With no command, start sharing in the foreground.",
     )
     parser.add_argument("--version", action="version", version=f"mydrop {version('mydrop')}")
     try:
         defaults = load_settings(config_path())
     except (ValueError, OSError) as exc:
         parser.error(f"{config_path()}: {exc}")
-    parser.add_argument(
-        "--folder", type=Path, default=defaults.folder, help="Folder to share"
-    )
+    parser.add_argument("--folder", type=Path, default=defaults.folder, help="Folder to share")
     parser.add_argument(
         "--host",
         default=defaults.host,
@@ -156,9 +176,7 @@ def parse_args(argv=None):
         default=defaults.refresh,
         help="File list refresh interval in seconds, 0 for manual updates",
     )
-    parser.add_argument(
-        "--max-bytes", type=int, help="Optional per-file upload limit in bytes"
-    )
+    parser.add_argument("--max-bytes", type=int, help="Optional per-file upload limit in bytes")
     parser.add_argument(
         "--reserve-bytes",
         type=int,
@@ -171,9 +189,7 @@ def parse_args(argv=None):
         default=defaults.connections,
         help="Concurrent connections",
     )
-    parser.add_argument(
-        "--uploads", type=int, default=defaults.uploads, help="Concurrent uploads"
-    )
+    parser.add_argument("--uploads", type=int, default=defaults.uploads, help="Concurrent uploads")
     parser.add_argument(
         "--expire",
         type=float,
@@ -181,7 +197,9 @@ def parse_args(argv=None):
         help="Idle session lifetime in seconds, 0 disables",
     )
     parser.add_argument(
-        "--approve", action=argparse.BooleanOptionalAction, help="Approve new browsers in the terminal"
+        "--approve",
+        action=argparse.BooleanOptionalAction,
+        help="Approve new browsers in the terminal",
     )
     parser.add_argument(
         "--verbose", action=argparse.BooleanOptionalAction, help="Log peer, method and status only"
@@ -205,9 +223,15 @@ def parse_args(argv=None):
         default=defaults.chunk_bytes,
         help="Browser upload chunk size",
     )
-    parser.add_argument("--tray", action=argparse.BooleanOptionalAction, help="Add desktop tray controls and upload notifications")
     parser.add_argument(
-        "--text-bytes", type=int, default=defaults.text_bytes,
+        "--tray",
+        action=argparse.BooleanOptionalAction,
+        help="Add desktop tray controls and upload notifications",
+    )
+    parser.add_argument(
+        "--text-bytes",
+        type=int,
+        default=defaults.text_bytes,
         help="Shared clipboard limit in UTF-8 bytes, 0 disables text sharing",
     )
     parser.set_defaults(**vars(defaults))
@@ -226,10 +250,16 @@ def parse_args(argv=None):
         parser.error("timeout must be positive and finite")
     if not math.isfinite(args.refresh) or args.refresh < 0:
         parser.error("refresh must be nonnegative and finite")
-    if args.text_bytes < 0 or args.reserve_bytes < 0 or (args.max_bytes is not None and args.max_bytes < 0):
+    if (
+        args.text_bytes < 0
+        or args.reserve_bytes < 0
+        or (args.max_bytes is not None and args.max_bytes < 0)
+    ):
         parser.error("byte limits cannot be negative")
     args.folder = args.folder.expanduser().resolve()
-    if args.folder.is_relative_to(state_dir().resolve()) or args.folder.is_relative_to(config_path().parent.resolve()):
+    if args.folder.is_relative_to(state_dir().resolve()) or args.folder.is_relative_to(
+        config_path().parent.resolve()
+    ):
         parser.error("the shared folder cannot be inside MyDrop's state or configuration directory")
     for name in ("key", "cert"):
         value = getattr(args, name)

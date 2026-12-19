@@ -10,7 +10,9 @@
     "test:browser": "npm run build && playwright test",
     "start": "npm run build && uv run --locked mydrop",
     "bundle": "npm run build && uv run --locked --group bundle --extra desktop pyinstaller --onefile --name MyDrop --distpath release --specpath . --copy-metadata mydrop --add-data mydrop/web:mydrop/web mydrop.py && uv run --locked python scripts/stage_installer.py",
-    "setup": "npm ci && npm run build && uv sync --locked"
+    "setup": "npm ci && npm run build && uv sync --locked",
+    "lint": "uv run --locked ruff check . && uv run --locked ruff format --check . && prettier --check frontend tests/client tests/e2e mydrop/web \"*.config.ts\" \"tsconfig*.json\" package.json",
+    "format": "uv run --locked ruff check --fix . && uv run --locked ruff format . && prettier --write frontend tests/client tests/e2e mydrop/web \"*.config.ts\" \"tsconfig*.json\" package.json"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -19,6 +21,7 @@
     "@vitest/coverage-v8": "^5.1.1",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
+    "prettier": "^3.9.9",
     "typescript": "^5.9.3",
     "vitest": "^5.1.1"
   },

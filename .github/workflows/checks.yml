@@ -22,6 +22,7 @@ jobs:
           cache: npm
       - uses: astral-sh/setup-uv@v6
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - run: git diff --exit-code -- mydrop/web/app.js
       - run: uv build --wheel

@@ -1,4 +1,5 @@
 """Place the native installer next to the PyInstaller output."""
+
 import os
 import shutil
 from pathlib import Path

@@ -16,23 +16,42 @@ from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_ope
 def verify(executable):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
-        env = dict(os.environ, HOME=tmp, XDG_CONFIG_HOME=str(root / "config"),
-                   XDG_STATE_HOME=str(root / "state"), USERPROFILE=tmp)
+        env = dict(
+            os.environ,
+            HOME=tmp,
+            XDG_CONFIG_HOME=str(root / "config"),
+            XDG_STATE_HOME=str(root / "state"),
+            USERPROFILE=tmp,
+        )
         elsewhere = root / "another directory"
         elsewhere.mkdir()
 
         def run(*args, cwd=root):
             result = subprocess.run(
-                [executable, *args], cwd=cwd, env=env, capture_output=True,
-                text=True, timeout=45,
+                [executable, *args],
+                check=False,
+                cwd=cwd,
+                env=env,
+                capture_output=True,
+                text=True,
+                timeout=45,
             )
             if result.returncode:
                 raise RuntimeError(result.stderr)
             return result.stdout
 
         print(run("--version").strip())
-        output = run("start", "--background", "--host", "127.0.0.1",
-                     "--approve", "--folder", "inbox", "--port", "0")
+        output = run(
+            "start",
+            "--background",
+            "--host",
+            "127.0.0.1",
+            "--approve",
+            "--folder",
+            "inbox",
+            "--port",
+            "0",
+        )
         pid = re.search(r"Background PID (\d+)", output)[1]
         target = ["--pid", pid]
         try:
@@ -56,7 +75,12 @@ def verify(executable):
             read("sample.txt", data=b"Hello", method="PUT")
             assert (root / "inbox/sample.txt").read_bytes() == b"Hello"
             assert read("sample.txt") == b"Hello"
-            read("_app/clipboard", data="Hello 📝".encode(), method="PUT", headers={"If-Match": '"0"'})
+            read(
+                "_app/clipboard",
+                data="Hello 📝".encode(),
+                method="PUT",
+                headers={"If-Match": '"0"'},
+            )
             assert json.loads(read("_app/files"))["clipboard"]["text"] == "Hello 📝"
         finally:
             run("stop", *target, cwd=elsewhere)
