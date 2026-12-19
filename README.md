@@ -203,28 +203,36 @@ mydrop --max-bytes 100000000 --reserve-bytes 1000000000
 
 Use Node.js 24.15 or newer in the 24.x series with npm and uv. Run `npm run setup` from the repository root to install dependencies and build the browser client. For an editable command that follows Python changes in this checkout, use `uv tool install --editable .`. Add `--reinstall` when switching from a regular installation.
 
-Edit TypeScript in `static/` and HTML and CSS in `mydrop/web/`. Run `npm run build` to regenerate the bundled `mydrop/web/app.js` and commit it with the TypeScript changes. CI checks that the bundle is current. Run `uv build --wheel` to package the Python code and browser assets.
+### Project layout
 
 | Path | Purpose |
 | --- | --- |
-| [mydrop/cli.py](mydrop/cli.py) and [mydrop/session.py](mydrop/session.py) | Commands, local controls and background lifecycle |
-| [mydrop/server.py](mydrop/server.py) | HTTP endpoints, approval and live events |
-| [mydrop/config.py](mydrop/config.py) | CLI options and validation |
-| [mydrop/storage.py](mydrop/storage.py) | File paths, upload state, locking, checksum verification and byte ranges |
+| [mydrop/cli.py](mydrop/cli.py) and [mydrop/session.py](mydrop/session.py) | Commands, local controls and background sessions |
+| [mydrop/config.py](mydrop/config.py) | TOML settings, CLI flags, validation and sharing permissions |
+| [mydrop/server.py](mydrop/server.py) | Server lifecycle, resource limits, folder watching and live events |
+| [mydrop/http/](mydrop/http/) | Routing and common headers in [handler.py](mydrop/http/handler.py), with separate handlers for pairing, downloads, uploads and clipboard updates |
+| [mydrop/storage.py](mydrop/storage.py) | File visibility, naming, locking, partial uploads and checksum verification |
 | [mydrop/desktop.py](mydrop/desktop.py) | Optional tray integration |
-| [static/app.ts](static/app.ts) and [static/transfer.ts](static/transfer.ts) | Browser interface, queue and transfer protocol |
-| [test_mydrop.py](test_mydrop.py), [tests/](tests/) and [e2e/](e2e/) | Server, client and browser tests |
-| [test_cli.py](test_cli.py) and [check_install.py](scripts/check_install.py) | Command, configuration and installation checks |
+| [frontend/](frontend/) | TypeScript client. [main.ts](frontend/main.ts) starts the app, [app.ts](frontend/app.ts) connects the feature modules and manages live updates |
+| [mydrop/web/](mydrop/web/) | HTML, CSS, generated browser bundle and third-party license shipped with the Python package |
+| [tests/server/](tests/server/), [tests/client/](tests/client/) and [tests/e2e/](tests/e2e/) | Python, TypeScript and Playwright tests grouped by feature |
+| [scripts/](scripts/) | Installers, installation checks and the loopback benchmark |
 | [checks.yml](.github/workflows/checks.yml) | CI for Linux, Windows and macOS |
+
+For a change to shared text, start with [the Python clipboard handler](mydrop/http/clipboard.py) and [the TypeScript clipboard module](frontend/clipboard.ts). If the file listing response changes, update [the listing endpoint](mydrop/http/downloads.py) and [its TypeScript types](frontend/types.ts) together.
+
+Edit TypeScript in `frontend/` and HTML and CSS in `mydrop/web/`. Run `npm run build` after TypeScript edits and commit the generated `mydrop/web/app.js` with the source changes. CI checks that the bundle is current. Run `uv build --wheel` to package the Python code and browser assets.
 
 Use `npm start` to rebuild and launch the server. Pass options after `--`, for example `npm start -- --approve`. Use `npm run bundle` to build the standalone executable and installer under `release/` on the target operating system. The old `uv run mydrop.py` entry point remains available.
 
 ### Verification
 
-After setup, run `npm test` to check TypeScript, build the client and run both coverage suites. The tests use synthetic files, temporary folders and local sockets.
+Run `npm run lint` for the same Ruff and Prettier checks as CI. Use `npm run format` to apply automatic fixes and formatting.
+
+Run `npm test` to check TypeScript, build the client and run both coverage suites. The tests use synthetic files, temporary folders and local sockets.
 
 - `npm run test:client` runs Vitest with jsdom. Statements, branches, functions and lines must each reach 90%. Open `coverage/index.html` for details.
 - `npm run test:server` runs Python unittest with coverage.py. The combined statement and branch score must reach 90%. Build the client first when running this alone.
 - `npx playwright install --with-deps chromium webkit` prepares supported hosts for `npm run test:browser`. The tests simulate a lost acknowledgement, retry, verify bytes, check live updates and run axe accessibility checks in desktop Chromium, Android emulation and iPhone-sized WebKit.
 - `python3 scripts/check_install.py` exercises the installed command in a temporary directory using loopback, pairing, a file upload and clipboard sharing. Stop any existing background instance before running it.
-- `uv run benchmark.py --workers 4 --mib 16` measures parallel plain HTTP transfers on loopback. It does not measure Wi-Fi speed or browser hashing overhead.
+- `uv run --locked python scripts/benchmark.py --workers 4 --mib 16` measures parallel plain HTTP transfers on loopback. It does not measure Wi-Fi speed or browser hashing overhead.

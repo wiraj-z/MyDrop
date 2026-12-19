@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 def update(request: Handler) -> None:
     server = request.server
     settings = server.settings
-    if settings.mode != "both" or not settings.text_bytes:
+    if not settings.clipboard_enabled:
         return request.send_error(403)
     text = ""
     if request.command == "PUT":

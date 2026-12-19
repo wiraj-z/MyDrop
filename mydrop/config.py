@@ -11,6 +11,7 @@ from pathlib import Path
 from platformdirs import user_config_path, user_state_path
 
 ROOT = Path(__file__).resolve().parent
+SHARING_MODES = ("both", "send", "receive")
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,18 @@ class Settings:
     refresh: float = 5
     max_bytes: int | None = None
     reserve_bytes: int = 0
+
+    @property
+    def allow_downloads(self) -> bool:
+        return self.mode in ("both", "send")
+
+    @property
+    def allow_uploads(self) -> bool:
+        return self.mode in ("both", "receive")
+
+    @property
+    def clipboard_enabled(self) -> bool:
+        return self.mode == "both" and self.text_bytes > 0
 
 
 # TOML section and key names map to the same settings as CLI flags.
@@ -142,7 +155,7 @@ def show_config(argv):
     print(format_settings(parse_args([])))
 
 
-def parse_args(argv=None):
+def _start_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="mydrop",
         description=__doc__,
@@ -151,49 +164,37 @@ def parse_args(argv=None):
         "With no command, start sharing in the foreground.",
     )
     parser.add_argument("--version", action="version", version=f"mydrop {version('mydrop')}")
-    try:
-        defaults = load_settings(config_path())
-    except (ValueError, OSError) as exc:
-        parser.error(f"{config_path()}: {exc}")
-    parser.add_argument("--folder", type=Path, default=defaults.folder, help="Folder to share")
+    parser.add_argument("--folder", type=Path, help="Folder to share")
     parser.add_argument(
         "--host",
-        default=defaults.host,
         help="IPv4 address, auto selects the LAN interface",
     )
-    parser.add_argument(
-        "--port", type=int, default=defaults.port, help="TCP port, 0 picks a free port"
-    )
+    parser.add_argument("--port", type=int, help="TCP port, 0 picks a free port")
     parser.add_argument(
         "--timeout",
         type=float,
-        default=defaults.timeout,
         help="Idle socket timeout in seconds",
     )
     parser.add_argument(
         "--refresh",
         type=float,
-        default=defaults.refresh,
         help="File list refresh interval in seconds, 0 for manual updates",
     )
     parser.add_argument("--max-bytes", type=int, help="Optional per-file upload limit in bytes")
     parser.add_argument(
         "--reserve-bytes",
         type=int,
-        default=defaults.reserve_bytes,
         help="Disk space to leave free in bytes",
     )
     parser.add_argument(
         "--connections",
         type=int,
-        default=defaults.connections,
         help="Concurrent connections",
     )
-    parser.add_argument("--uploads", type=int, default=defaults.uploads, help="Concurrent uploads")
+    parser.add_argument("--uploads", type=int, help="Concurrent uploads")
     parser.add_argument(
         "--expire",
         type=float,
-        default=defaults.expire,
         help="Idle session lifetime in seconds, 0 disables",
     )
     parser.add_argument(
@@ -206,8 +207,7 @@ def parse_args(argv=None):
     )
     parser.add_argument(
         "--mode",
-        choices=["both", "send", "receive"],
-        default=defaults.mode,
+        choices=SHARING_MODES,
         help="Allow both directions, downloads only (send), or uploads only (receive)",
     )
     parser.add_argument("--cert", type=Path, help="TLS certificate chain in PEM format")
@@ -220,7 +220,6 @@ def parse_args(argv=None):
     parser.add_argument(
         "--chunk-bytes",
         type=int,
-        default=defaults.chunk_bytes,
         help="Browser upload chunk size",
     )
     parser.add_argument(
@@ -231,12 +230,20 @@ def parse_args(argv=None):
     parser.add_argument(
         "--text-bytes",
         type=int,
-        default=defaults.text_bytes,
         help="Shared clipboard limit in UTF-8 bytes, 0 disables text sharing",
     )
+    return parser
+
+
+def parse_args(argv=None) -> Settings:
+    parser = _start_parser()
+    try:
+        defaults = load_settings(config_path())
+    except (ValueError, OSError) as exc:
+        parser.error(f"{config_path()}: {exc}")
     parser.set_defaults(**vars(defaults))
     args = parser.parse_args(argv)
-    if args.mode not in ("both", "send", "receive"):
+    if args.mode not in SHARING_MODES:
         parser.error("mode must be both, send or receive")
     if bool(args.cert) != bool(args.key):
         parser.error("provide both --cert and --key for HTTPS")

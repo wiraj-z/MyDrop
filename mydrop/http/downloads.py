@@ -46,7 +46,7 @@ def list_files(request: Handler) -> None:
     with request.server.events:
         version = request.server.version
         clipboard = None
-        if settings.mode == "both" and settings.text_bytes:
+        if settings.clipboard_enabled:
             clipboard = {
                 "text": request.server.clipboard,
                 "revision": request.server.text_revision,
@@ -54,7 +54,7 @@ def list_files(request: Handler) -> None:
             }
     files = []
     try:
-        for name, path in () if settings.mode == "receive" else shared_files(settings):
+        for name, path in shared_files(settings) if settings.allow_downloads else ():
             with suppress(FileNotFoundError):
                 info = path.stat(follow_symlinks=False)
                 files.append(

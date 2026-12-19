@@ -51,7 +51,7 @@ class MyDropServer(ThreadingHTTPServer):
             self.tls.load_cert_chain(settings.cert, settings.key)
         host = local_ip() if settings.host == "auto" else settings.host
         super().__init__((host, settings.port), Handler)
-        if settings.mode != "send":
+        if settings.allow_uploads:
             try:
                 self.transfers.start()
             except OSError:

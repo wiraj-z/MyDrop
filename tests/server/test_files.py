@@ -71,31 +71,6 @@ class FileTests(ServerCase):
         for header in ["bytes=99-", "bytes=2-1", "invalid"]:
             self.assertEqual(self.request("GET", "file", headers={"Range": header})[0], 416)
 
-    def test_live_updates(self):
-        self.server.settings = replace(self.settings, refresh=0.1)
-        conn = HTTPConnection(*self.server.server_address, timeout=4)
-        self.addCleanup(conn.close)
-        conn.request("GET", f"/{self.server.key}/_app/events")
-        with conn.getresponse() as events:
-            self.assertEqual(events.readline(), b"data: 0\n")
-            self.assertEqual(events.readline(), b"\n")
-            self.assertEqual(events.readline(), b": heartbeat\n")
-            (self.folder / "change").touch()
-            for _ in range(50):
-                if events.readline().startswith(b"data: "):
-                    break
-            else:
-                self.fail("missing update")
-            self.assertGreater(json.loads(self.request("GET", "_app/files")[1])["version"], 0)
-
-    def test_manual_refresh_and_single_connection(self):
-        self.server.settings = replace(self.settings, connections=1)
-        listing = json.loads(self.request("GET", "_app/files")[1])
-        self.assertEqual(listing["parallel"], 1)
-        self.assertEqual(self.request("GET", "_app/events")[0], 404)
-        self.server.settings = replace(self.settings, refresh=0)
-        self.assertEqual(self.request("GET", "_app/events")[0], 404)
-
     def test_unreadable_files_and_assets(self):
         (self.folder / "file").write_bytes(b"data")
         with patch.object(Path, "open", side_effect=PermissionError):

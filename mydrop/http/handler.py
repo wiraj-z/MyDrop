@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         if route == "_app/files":
             return downloads.list_files(self)
 
-        if self.server.settings.mode == "receive":
+        if not self.server.settings.allow_downloads:
             return self.send_error(403)
 
         if route == "_app/all.zip":
@@ -121,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
         path = safe_path(self.server.settings, name)
         if not path:
             return self.send_error(404)
-        if self.server.settings.mode == "send":
+        if not self.server.settings.allow_uploads:
             return self.send_error(403)
 
         uploads.handle_upload(self, path)
