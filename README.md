@@ -1,39 +1,104 @@
-# MyDrop
+# ![MyDrop](docs/mydrop-banner.png)
 
-Share files directly between a computer and a browser on the same trusted network. Scan a QR code to share clipboard text, upload photos, preview media or download a folder as a ZIP. No phone app or cloud account is required.
+**MyDrop shares files and text directly between devices on your local network.** Run it on your computer, scan a QR code, and use your phone’s browser to send photos, download files or copy a link. You don’t need a phone app or a cloud account.
 
-**Keep the link private.** By default anyone with it can upload and download files, and HTTP is unencrypted. Use a dedicated folder. Add `--approve` to require a one-time code for each browser. Use a trusted certificate and key for HTTPS.
+[Installation](#installation) · [Quick start](#quick-start) · [User guide](#user-guide) · [Troubleshooting](#troubleshooting) · [Development](#development)
 
-[Quick start](#quick-start) · [Session commands](#session-commands) · [Shared clipboard](#shared-clipboard) · [Transfers](#transfers) · [Access controls](#access-controls) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Development](#development)
+## Installation
 
-## Quick start
+Install MyDrop on the **computer**. Open **Releases** on the project’s GitHub page and choose the download for your system. If a release is unavailable, [install from source](#install-from-source).
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.13 or 3.14. From the repository root, install the command once for your account.
+The packages and ZIPs include Python. To verify a download, compare its SHA-256 hash with the matching entry in the release’s `checksums.txt`.
+
+### Linux packages
+
+For an x86-64 computer, open a terminal in the download folder and run the command for your distribution.
+
+| Tested on | Download | Install or update |
+| --- | --- | --- |
+| Ubuntu 24.04 and Debian 13 | `mydrop.deb` | `sudo apt install ./mydrop.deb` |
+| Fedora 44 | `mydrop.rpm` | `sudo dnf install ./mydrop.rpm` |
+
+The package installs `/usr/bin/mydrop`. Run MyDrop as your regular user.
+
+### Standalone installation
+
+Extract the ZIP and keep both files together. Open a terminal in the extracted folder. Choose **Install** to make the `mydrop` command available from any folder, or **Run once** to try it straight away.
+
+| Platform | Download | Install | Run once |
+| --- | --- | --- | --- |
+| Windows (PowerShell) | `MyDrop-Windows.zip` | `.\install.ps1` | `.\MyDrop.exe` |
+| macOS | `MyDrop-macOS.zip` | `sh install.sh` | `chmod +x MyDrop && ./MyDrop` |
+| Linux | `MyDrop-Linux.zip` | `sh install.sh` | `chmod +x MyDrop && ./MyDrop` |
+
+After installing, open a new terminal. On Linux and macOS, make sure the directory printed by the installer is on your `PATH`. It defaults to `~/.local/bin` unless you set `XDG_BIN_HOME`.
+
+### Install from source
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) and use Python 3.13 or 3.14. From the folder containing `pyproject.toml`, run the following command.
 
 ```sh
 uv tool install .
 ```
 
-For tray support, use `uv tool install '.[desktop]'` instead. The package includes the compiled browser client. Node.js is needed only for frontend development and rebuilding the client.
+For desktop tray controls, use `uv tool install '.[desktop]'` instead. The browser client is already built.
 
-Now start MyDrop **from any directory**.
+## Quick start
+
+Connect the computer and phone to the same trusted network. Start MyDrop in a terminal on the computer. If you already see a QR code, skip to step 1.
 
 ```sh
 mydrop
 ```
 
-1. Connect both devices to the same trusted network.
-2. Scan the terminal QR code or open the full URL, including the trailing slash.
-3. Files go into **`~/MyDrop/shared`** by default. Launching from a different directory does not change the shared folder.
-4. Press **Ctrl+C** to stop accepting requests. Completed files stay on disk.
+**Keep the session link private.** By default, anyone with the link can upload and download files. To approve each browser with a one-time code, start with `mydrop --approve`. The default HTTP connection is unencrypted. See [Access controls](#access-controls) for HTTPS setup.
 
-Use `mydrop --approve` for browser pairing. Match the request ID in the browser to the terminal output and enter the corresponding one-time code. The default code lifetime is 30 seconds.
+1. **Connect your phone.** Scan the QR code in the terminal with your camera. Open the link in your browser. You can also type the full URL, including the final slash.
+2. **Send a photo.** Tap **Choose files** on your phone and select a photo. Wait for it to appear under **Shared files**.
+3. **Find it on the computer.** Open the folder printed in the terminal. By default it’s `MyDrop/shared` inside your home folder, or `%USERPROFILE%\MyDrop\shared` on Windows.
+4. **Stop sharing.** Press **Ctrl+C** in the terminal. Completed files stay in the folder.
 
-**Existing files stay in place when upgrading.** To continue sharing your old folder, set `sharing.folder` in the [configuration file](#configuration) or pass its absolute path with `--folder`.
+## User guide
+
+### Transfers
+
+| Task | How to do it |
+| --- | --- |
+| Send files to the computer | Tap **Choose files** or drag files onto the page. MyDrop keeps both copies if a filename already exists. |
+| Send files to a phone | Put them in `~/MyDrop/shared` on the computer. On the phone, tap a filename under **Shared files**. |
+| Share a different folder | Start with `mydrop --folder "./Photos"` from the directory containing `Photos`. |
+| Transfer folders | Start with `mydrop --folders`. This shares existing subfolders and enables **Choose folder** in supported browsers. |
+| Find or preview a file | Search by name or path, sort by date, name or size, and use **Show more** for the next 50 files. Choose **Preview** for supported images and videos. |
+| Download everything | Choose **Download all (ZIP)**. The archive includes files outside the current search results. |
+| Resume a failed upload | Keep the tab and session open. Choose **Retry** to continue from the last verified chunk, or **Dismiss** to discard the failed transfer. |
+
+<details>
+<summary>Transfer behavior and limits</summary>
+
+Choose **Cancel** to stop an active or queued transfer. **Completed uploads** shows the history for this page. The file list updates automatically. Use the refresh button to check manually. Preview supports JPEG, PNG, WebP, GIF, MP4 and WebM, subject to browser codec support.
+
+- The browser uploads several files in parallel. It calculates a SHA-256 digest for each chunk. The server verifies the chunk before advancing the offset. Resending an acknowledged chunk in the same job does not create a duplicate.
+- Keep the tab and server session open for retries. Reloading the page loses the browser queue. Restarting the server invalidates previous upload IDs. Direct HTTP clients using plain PUT do not get browser chunk verification or resume support.
+- Downloads support single HTTP byte ranges for clients that can resume. Generated ZIP downloads must restart from the beginning.
+- Uploading another file with the same name preserves both files. For example, a second `photo.jpg` becomes `photo (1).jpg`.
+- Space checks account for concurrent requests within the server. Local instances sharing the same folder and system temporary directory coordinate writes. Another instance may return a busy response. Other applications can still consume disk space.
+- Normal shutdown clears partial files. On startup, writable sessions check for abandoned MyDrop transfer files with matching session locks. Stop all instances before manually removing older temporary files.
+
+</details>
+
+### Shared clipboard
+
+1. Open the session link in a browser on both devices. On the computer you can also run `mydrop open` in a second terminal.
+2. Under **Shared clipboard**, paste a link or type a message and choose **Send text**. MyDrop only shares text you submit.
+3. Choose **Copy** on the other device. If the browser blocks clipboard access, use the device’s copy command on the selected text.
+
+Everyone in the session can read, replace or clear the latest text. **Clear for everyone** removes it from the server. Copies already saved on devices stay there. The server keeps the text in memory until it’s replaced, cleared or the session ends.
+
+The clipboard accepts up to 64 KiB of UTF-8 text by default. One-way sessions and `--text-bytes 0` disable it.
 
 ### Session commands
 
-To keep sharing after closing your terminal, start a background session.
+To keep sharing after closing your terminal, start a background session. When a browser asks for a pairing code, run `mydrop devices` to find it.
 
 ```sh
 mydrop start --background --approve
@@ -55,56 +120,21 @@ One background session can run alongside foreground sessions. When several are a
 
 The commands use a separate, authenticated loopback connection on the host. Treat the state directory as private. On Linux the default location is `~/.local/state/mydrop/`. Background errors and optional verbose request logs go to `logs/mydrop.log` inside it. Pairing codes are available through `mydrop devices`.
 
-### Updating or uninstalling
+## Updating or uninstalling
 
-To update a regular install after pulling changes, run `uv tool install --reinstall .` from the checkout. For tray support, use `uv tool install --reinstall '.[desktop]'`. Stop active sessions before replacing or removing the command. Run `uv tool uninstall mydrop` from any directory to remove a uv installation. This leaves the shared files and user settings in place.
+Stop active sessions first. Your shared files and settings stay in place.
 
-### Standalone installation
+| Installation | Update | Uninstall |
+| --- | --- | --- |
+| APT or DNF | Download the new package and repeat the [install command](#linux-packages). | Run `sudo apt remove mydrop` or `sudo dnf remove mydrop`. |
+| ZIP installer | Remove the installed executable before running the new installer. | Delete the installed command, normally `~/.local/bin/mydrop` or `%LOCALAPPDATA%\Programs\MyDrop\mydrop.exe`. On Windows also remove its directory from your user `PATH`. |
+| uv | Pull the latest source and run `uv tool install --reinstall .` or `uv tool install --reinstall '.[desktop]'`. | Run `uv tool uninstall mydrop`. |
 
-Download the ZIP for your operating system from GitHub Releases and extract both files into the same directory. To verify a download, compare its SHA-256 hash with the matching entry in `checksums.txt`.
-
-If you have a native [standalone build](#development), keep the installer beside its executable and choose one installation method per machine.
-
-- **Linux or macOS** — Run `sh install.sh` from the release directory. The command goes in `~/.local/bin` unless `XDG_BIN_HOME` is set. Ensure the directory is on your PATH.
-- **Windows** — Run `.\install.ps1` in PowerShell from the release directory. It installs into `%LOCALAPPDATA%\Programs\MyDrop` and adds that directory to the user PATH. Open a new terminal.
-
-Both installers refuse to replace an existing destination. To remove a standalone installation, stop sharing and remove the installed executable. On Windows also remove its directory from your user PATH. You can run the executable directly without installing it.
-
-## Shared clipboard
-
-Open the same session link in a browser on each device, including the computer running MyDrop. In the default two-way mode, each browser shows a **Shared clipboard**.
-
-1. Type or paste text into the draft box and choose **Send text**. MyDrop never reads your system clipboard automatically.
-2. On the other device, choose **Copy**. If the browser blocks clipboard access, MyDrop selects the text so you can use the device’s Copy command. With automatic updates disabled, choose **Refresh** first.
-3. Choose **Clear for everyone** to remove the shared text from the server. This cannot erase copies already saved on a device.
-
-**All browsers with session access can read, replace or clear the latest text.** Use browser approval and HTTPS for private sessions. The text lives in server memory until it is replaced, cleared, the session expires or the server stops. It is excluded from file downloads and ZIP archives. Drafts stay in the current page. If another device sends text while you are editing, review the new shared value before replacing it.
-
-The default limit is 64 KiB of UTF-8 text. Use `--text-bytes 0` to disable sharing. The clipboard is also disabled in one-way modes (`send` and `receive`).
-
-## Transfers
-
-| Task | How to do it |
-| --- | --- |
-| Send to the computer | Tap **Choose files** or drop files onto the page. Use **Choose folder** with `--folders` in supported browsers. |
-| Send to the phone | Place files in the shared folder. Tap a filename on the phone to download it. |
-| Find a file | Search by filename or path, sort by date, name or size, and use **Show more** for the next 50 results. |
-| Preview media | Choose **Preview** for JPEG, PNG, WebP, GIF, MP4 and WebM files. Playback depends on browser codec support. |
-| Download everything | **Download all (ZIP)** streams the whole visible share, including files outside the current search results. |
-| Manage uploads | **Cancel** stops a queued or active transfer. **Retry** continues from the last verified chunk. **Dismiss** discards a failed transfer. **Completed uploads** shows history for this page. |
-
-The file list uses server-sent events while the page is visible. A timed refresh takes over if the stream is unavailable. Press the refresh button to update manually. The theme follows the device until you toggle it on the page.
-
-### Reliability and limits
-
-- The browser uploads several files in parallel. It calculates a SHA-256 digest for each chunk. The server verifies the chunk before advancing the offset. Resending an acknowledged chunk in the same job does not create a duplicate.
-- Keep the tab and server session open for retries. Reloading the page loses the browser queue. Restarting the server invalidates previous upload IDs. Direct HTTP clients using plain PUT do not get browser chunk verification or resume support.
-- Downloads support single HTTP byte ranges for clients that can resume. Generated ZIP downloads must restart from the beginning.
-- Uploading another file with the same name preserves both files. For example, a second `photo.jpg` becomes `photo (1).jpg`.
-- Space checks account for concurrent requests within the server. Local instances sharing the same folder and system temporary directory coordinate writes. Another instance may return a busy response. Other applications can still consume disk space.
-- Normal shutdown clears partial files. On startup, writable sessions check for abandoned MyDrop transfer files with matching session locks. Stop all instances before manually removing older temporary files.
+To keep sharing an older folder, pass its absolute path with `--folder` or set `sharing.folder` in the [configuration file](#configuration).
 
 ## Access controls
+
+With `mydrop --approve`, match the request ID on your phone to the one in the terminal. Enter the matching code on the phone within 30 seconds. For a background session, run `mydrop devices` to see pending codes.
 
 By default, the server selects a local IPv4 address, generates a new secret link and expires it after 30 minutes of inactivity. Background listing and event requests do not extend the session. Restart to get a fresh link. Use `--host` to select a particular interface when a VPN or multiple connections affect detection.
 
@@ -133,6 +163,9 @@ mydrop --tray --approve
 The tray menu opens MyDrop or the shared folder, lists IP addresses of browsers with active event streams, and stops sharing. Upload notifications depend on native tray support. Background tabs and browsers using fallback polling may be absent from the list. Keep the terminal accessible for QR codes and approval requests.
 
 ## Configuration
+
+<details>
+<summary>Persistent settings, example configuration and command-line options</summary>
 
 Run `mydrop config --init` once to create a starter file. Edit the file printed by `mydrop config`, then restart the session. MyDrop uses the platform’s user configuration directory, normally `~/.config/mydrop/config.toml` on Linux. No file is required for default settings.
 
@@ -186,11 +219,13 @@ For example, limit each upload to 100 MB and leave 1 GB free.
 mydrop --max-bytes 100000000 --reserve-bytes 1000000000
 ```
 
+</details>
+
 ## Troubleshooting
 
 | Symptom | What to check |
 | --- | --- |
-| Command not found | For a uv install, check `uv tool dir --bin`, run `uv tool update-shell` if needed and restart your shell. |
+| Command not found | Open a new terminal. For a ZIP install, check the installer directory is on your `PATH`. For a uv install, check `uv tool dir --bin`, run `uv tool update-shell` if needed and restart your shell. |
 | Background startup failed | Check `mydrop status` and the log under the state path shown by `mydrop config`. |
 | Phone cannot connect | Check the Wi-Fi network, guest isolation, VPN, local firewall and address. Restart with `--host` followed by the computer’s Wi-Fi IPv4 address. |
 | QR code is unreadable | Type the full terminal URL into the browser. Use the latest link after every restart. |
@@ -204,6 +239,9 @@ mydrop --max-bytes 100000000 --reserve-bytes 1000000000
 ## Development
 
 Use Node.js 24.15 or newer in the 24.x series with npm and uv. Run `npm run setup` from the repository root to install dependencies and build the browser client. For an editable command that follows Python changes in this checkout, use `uv tool install --editable .`. Add `--reinstall` when switching from a regular installation.
+
+<details>
+<summary>Project layout, builds, tests and releases</summary>
 
 ### Project layout
 
@@ -227,6 +265,8 @@ Edit TypeScript in `frontend/` and HTML and CSS in `mydrop/web/`. Run `npm run b
 
 Use `npm start` to rebuild and launch the server. Pass options after `--`, for example `npm start -- --approve`. Use `npm run bundle` to build the standalone executable and installer under `release/` on the target operating system. The old `uv run mydrop.py` entry point remains available.
 
+On x86-64 Linux, `npm run package:linux` builds the standalone executable with uv-managed Python 3.14 and produces `release/mydrop.deb` and `release/mydrop.rpm`. The first build uses curl to download nFPM and verifies its SHA-256 digest before extraction. Run `bash scripts/check_linux_packages.sh` with Docker or `CONTAINER_ENGINE=podman bash scripts/check_linux_packages.sh` with Podman to test installation and removal in disposable containers.
+
 ### Verification
 
 Run `npm run lint` for the same Ruff and Prettier checks as CI. Use `npm run format` to apply automatic fixes and formatting.
@@ -243,4 +283,6 @@ Run `npm test` to check TypeScript, build the client and run both coverage suite
 
 Push a version tag such as `v0.2.0` on the commit you want to release. Use the version in `pyproject.toml`. The workflow accepts tags of the form `vMAJOR.MINOR.PATCH` with numeric components.
 
-The Python 3.14 jobs upload the tested executable and installer for each platform. Once all six jobs pass, GitHub Actions creates a release with generated notes, `MyDrop-Linux.zip`, `MyDrop-Windows.zip`, `MyDrop-macOS.zip` and `checksums.txt`. Branch pushes and pull requests run checks only.
+The Python 3.14 jobs upload the tested executable and installer for each platform. The Linux job also verifies the tag against the project version and tests the packages on Ubuntu, Debian and Fedora. Once all six jobs pass, GitHub Actions publishes `MyDrop-Linux.zip`, `MyDrop-Windows.zip`, `MyDrop-macOS.zip`, `mydrop.deb`, `mydrop.rpm` and `checksums.txt` with generated release notes. Branch pushes and pull requests run checks only.
+
+</details>
