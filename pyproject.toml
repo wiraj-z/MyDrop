@@ -1,6 +1,6 @@
 [project]
 name = "mydrop"
-version = "0.2.0"
+version = "0.1.0"
 description = "Share files and text over your local network"
 readme = "README.md"
 license = "MIT"

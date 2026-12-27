@@ -72,6 +72,7 @@ class MyDropServer(ThreadingHTTPServer):
     def watch_folder(self):
         from watchfiles import watch
 
+        first_poll = True
         try:
             for changes in watch(
                 self.settings.folder,
@@ -80,9 +81,12 @@ class MyDropServer(ThreadingHTTPServer):
                 watch_filter=None,
                 debounce=250,
                 rust_timeout=500,
+                yield_on_timeout=True,
             ):
-                if any(not Path(path).name.startswith(".") for _, path in changes):
+                # Refresh once after the watcher starts to catch changes made before it was ready.
+                if first_poll or any(not Path(path).name.startswith(".") for _, path in changes):
                     self.changed()
+                first_poll = False
         except OSError:
             self.watch_failed = True
             self.changed()

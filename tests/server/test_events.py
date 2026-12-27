@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from dataclasses import replace
 from http.client import HTTPConnection
 from unittest.mock import patch
@@ -14,16 +15,28 @@ class EventTests(ServerCase):
         self.addCleanup(conn.close)
         conn.request("GET", f"/{self.server.key}/_app/events")
         with conn.getresponse() as events:
-            self.assertEqual(events.readline(), b"data: 0\n")
-            self.assertEqual(events.readline(), b"\n")
-            self.assertEqual(events.readline(), b": heartbeat\n")
+
+            def wait_for_update(after):
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    line = events.readline()
+                    self.assertTrue(line, "event stream closed")
+                    if line.startswith(b"data: ") and (version := int(line[6:])) > after:
+                        return version
+                self.fail(f"missing update after version {after}")
+
+            ready_version = wait_for_update(0)
             (self.folder / "change").touch()
-            for _ in range(50):
-                if events.readline().startswith(b"data: "):
-                    break
-            else:
-                self.fail("missing update")
-            self.assertGreater(json.loads(self.request("GET", "_app/files")[1])["version"], 0)
+            changed_version = wait_for_update(ready_version)
+            listing = json.loads(self.request("GET", "_app/files")[1])
+            self.assertGreaterEqual(listing["version"], changed_version)
+            self.assertEqual([item["name"] for item in listing["files"]], ["change"])
+
+    def test_first_watch_poll_refreshes_without_file_events(self):
+        with patch("watchfiles.watch", return_value=iter([set(), set()])) as watch:
+            self.server.watch_folder()
+        self.assertTrue(watch.call_args.kwargs["yield_on_timeout"])
+        self.assertEqual(self.server.version, 1)
 
     def test_manual_refresh_and_single_connection(self):
         self.server.settings = replace(self.settings, connections=1)

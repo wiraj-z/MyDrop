@@ -45,6 +45,6 @@ Run `npm test` to check TypeScript, build the client and run both coverage suite
 
 ## Publishing a release
 
-Push a version tag such as `v0.2.0` on the commit you want to release. Use the version in `pyproject.toml`. The workflow accepts tags of the form `vMAJOR.MINOR.PATCH` with numeric components.
+Push a version tag such as `v0.1.0` on the commit you want to release. Use the version in `pyproject.toml`. The workflow accepts tags of the form `vMAJOR.MINOR.PATCH` with numeric components.
 
 The Python 3.14 jobs upload the tested executable and installer for each platform. The Linux job also verifies the tag against the project version and tests the packages on Ubuntu, Debian and Fedora. Once all six jobs pass, GitHub Actions publishes `MyDrop-Linux.zip`, `MyDrop-Windows.zip`, `MyDrop-macOS.zip`, `mydrop.deb`, `mydrop.rpm` and `checksums.txt` with generated release notes. Branch pushes and pull requests run checks only.
