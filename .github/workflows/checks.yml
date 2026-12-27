@@ -41,8 +41,13 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
         run: npm run test:browser
-      - if: matrix.python == '3.14'
+      - if: matrix.python == '3.14' && runner.os != 'Linux'
         run: npm run bundle
+      - name: Build the Linux executable and test DEB and RPM installation
+        if: matrix.python == '3.14' && runner.os == 'Linux'
+        run: |
+          npm run package:linux
+          bash scripts/check_linux_packages.sh
       - if: matrix.python == '3.14'
         run: uv run --locked python scripts/check_install.py ./release/MyDrop
       - name: Verify the standalone installer on Linux and macOS
@@ -77,6 +82,15 @@ jobs:
           path: MyDrop-${{ runner.os }}.zip
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' && matrix.python == '3.14' && runner.os == 'Linux'
+        with:
+          name: MyDrop-Linux-packages
+          path: |
+            release/mydrop.deb
+            release/mydrop.rpm
+          if-no-files-found: error
+          compression-level: 0
 
   publish:
     needs: tests
@@ -90,12 +104,12 @@ jobs:
           pattern: MyDrop-*
           merge-multiple: true
           path: packages
-      - name: Publish all three packages and checksums
+      - name: Publish standalone ZIPs, Linux packages and checksums
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip)
+          archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip mydrop.deb mydrop.rpm)
           sha256sum "${archives[@]}" > checksums.txt
           gh release create "$GITHUB_REF_NAME" "${archives[@]}" checksums.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

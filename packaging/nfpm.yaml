@@ -1,0 +1,26 @@
+name: mydrop
+arch: amd64
+platform: linux
+version: "${MYDROP_VERSION}"
+release: 1
+section: net
+priority: optional
+maintainer: MyDrop maintainers
+description: Share files and clipboard text with browsers on a local network
+license: NOASSERTION
+contents:
+  - src: release/MyDrop
+    dst: /usr/bin/mydrop
+    file_info:
+      mode: 0755
+  - src: mydrop/web/noble-hashes.LICENSE
+    dst: /usr/share/doc/mydrop/noble-hashes.LICENSE
+overrides:
+  deb:
+    depends:
+      - libc6 (>= 2.38)
+      - zlib1g
+  rpm:
+    depends:
+      - glibc >= 2.38
+      - libz.so.1()(64bit)
