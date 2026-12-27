@@ -1,5 +1,9 @@
 name: MyDrop checks
-on: [push, pull_request]
+on:
+  pull_request:
+  push:
+    branches: ['**']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
 permissions:
   contents: read
 
@@ -54,3 +58,44 @@ jobs:
         run: |
           ./release/install.ps1
           & "$env:LOCALAPPDATA\Programs\MyDrop\mydrop.exe" --version
+      - name: Package the verified executable and installer
+        if: github.ref_type == 'tag' && matrix.python == '3.14'
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            files=(release/MyDrop.exe release/install.ps1)
+          else
+            files=(release/MyDrop release/install.sh)
+          fi
+          archive="MyDrop-$RUNNER_OS.zip"
+          uv run --locked python -m zipfile -c "$archive" "${files[@]}"
+          uv run --locked python -m zipfile -t "$archive"
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag' && matrix.python == '3.14'
+        with:
+          name: MyDrop-${{ runner.os }}
+          path: MyDrop-${{ runner.os }}.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: tests
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: MyDrop-*
+          merge-multiple: true
+          path: packages
+      - name: Publish all three packages and checksums
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip)
+          sha256sum "${archives[@]}" > checksums.txt
+          gh release create "$GITHUB_REF_NAME" "${archives[@]}" checksums.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

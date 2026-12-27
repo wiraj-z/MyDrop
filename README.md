@@ -61,6 +61,8 @@ To update a regular install after pulling changes, run `uv tool install --reinst
 
 ### Standalone installation
 
+Download the ZIP for your operating system from GitHub Releases and extract both files into the same directory. To verify a download, compare its SHA-256 hash with the matching entry in `checksums.txt`.
+
 If you have a native [standalone build](#development), keep the installer beside its executable and choose one installation method per machine.
 
 - **Linux or macOS** — Run `sh install.sh` from the release directory. The command goes in `~/.local/bin` unless `XDG_BIN_HOME` is set. Ensure the directory is on your PATH.
@@ -236,3 +238,9 @@ Run `npm test` to check TypeScript, build the client and run both coverage suite
 - `npx playwright install --with-deps chromium webkit` prepares supported hosts for `npm run test:browser`. The tests simulate a lost acknowledgement, retry, verify bytes, check live updates and run axe accessibility checks in desktop Chromium, Android emulation and iPhone-sized WebKit.
 - `python3 scripts/check_install.py` exercises the installed command in a temporary directory using loopback, pairing, a file upload and clipboard sharing. Stop any existing background instance before running it.
 - `uv run --locked python scripts/benchmark.py --workers 4 --mib 16` measures parallel plain HTTP transfers on loopback. It does not measure Wi-Fi speed or browser hashing overhead.
+
+### Publishing a release
+
+Push a version tag such as `v0.2.0` on the commit you want to release. Use the version in `pyproject.toml`. The workflow accepts tags of the form `vMAJOR.MINOR.PATCH` with numeric components.
+
+The Python 3.14 jobs upload the tested executable and installer for each platform. Once all six jobs pass, GitHub Actions creates a release with generated notes, `MyDrop-Linux.zip`, `MyDrop-Windows.zip`, `MyDrop-macOS.zip` and `checksums.txt`. Branch pushes and pull requests run checks only.
