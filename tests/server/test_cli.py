@@ -14,7 +14,8 @@ class Configuration(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.home = Path(tmp.name)
+        # Temporary directories can be reached through aliases such as macOS /var.
+        self.home = Path(tmp.name).resolve()
         for location in ("user_config_path", "user_state_path"):
             mock = patch("mydrop.config." + location, return_value=self.home / location)
             mock.start()
