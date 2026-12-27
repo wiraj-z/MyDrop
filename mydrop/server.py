@@ -4,6 +4,7 @@ import errno
 import secrets
 import shutil
 import socket
+import socketserver
 import ssl
 import threading
 import time
@@ -19,6 +20,11 @@ from .storage import Transfers
 class MyDropServer(ThreadingHTTPServer):
     # Stop accepting new work on Ctrl+C and wait for in-flight requests.
     daemon_threads = False
+
+    def server_bind(self):
+        # The QR code uses the bound IP, so startup does not need a DNS lookup.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings

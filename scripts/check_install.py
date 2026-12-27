@@ -37,6 +37,9 @@ def verify(executable):
                 timeout=45,
             )
             if result.returncode:
+                for log in root.rglob("mydrop.log"):
+                    if log.is_file():
+                        print(log.read_text(encoding="utf-8", errors="replace"), file=sys.stderr)
                 raise RuntimeError(result.stderr)
             return result.stdout
 

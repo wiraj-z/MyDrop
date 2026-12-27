@@ -1,10 +1,11 @@
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
-from mydrop import Settings
+from mydrop import MyDropServer, Settings
 from mydrop.cli import main, show_qr
 from mydrop.config import parse_args
 from mydrop.server import local_ip
@@ -13,6 +14,16 @@ from mydrop.server import local_ip
 class Startup(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch("mydrop.config.load_settings", return_value=Settings()))
+
+    def test_bind_does_not_look_up_hostname(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        settings = Settings(folder=folder, host="127.0.0.1", port=0)
+        with (
+            patch("socket.getfqdn", side_effect=AssertionError("Unexpected hostname lookup")),
+            MyDropServer(settings) as server,
+        ):
+            self.assertEqual((server.server_name, server.server_port), server.server_address)
+            self.assertGreater(server.server_port, 0)
 
     def test_configuration(self):
         settings = Settings(
