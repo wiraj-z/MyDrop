@@ -19,7 +19,8 @@
   <a href="#updates-and-removal">Updates and removal</a> ·
   <a href="#troubleshooting">Troubleshooting</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
-  <a href="docs/development.md">Development</a>
+  <a href="docs/development.md">Development</a> ·
+  <a href="#license">License</a>
 </p>
 
 ## Installation
@@ -132,6 +133,10 @@ Stop active sessions first. Your files and settings stay in place.
 - **Code expired?** Reopen the session link to request a fresh code and allow browser cookies.
 - **Upload stalled?** Check disk space and connectivity. Keep the tab open and choose **Retry**.
 - **Background session failed?** Check `mydrop status` and the [session log](docs/configuration.md#session-state).
+
+## License
+
+MyDrop is available under the [MIT License](LICENSE). Bundled dependencies are covered by their own licenses.
 
 ---
 
