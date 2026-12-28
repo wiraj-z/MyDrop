@@ -5,6 +5,7 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
@@ -31,6 +32,8 @@ class AccessTests(ServerCase):
             conn.request("POST", f"/{self.server.key}/", form)
             with conn.getresponse() as response:
                 self.assertEqual(response.status, 303)
+                self.assertIn("HttpOnly; SameSite=Strict", response.getheader("Set-Cookie"))
+                self.assertNotIn("Secure", response.getheader("Set-Cookie"))
                 cookie = response.getheader("Set-Cookie").split(";")[0]
             self.assertEqual(self.request("POST", "", form)[0], 403)
             conn.request("GET", f"/{self.server.key}/_app/files", headers={"Cookie": cookie})
@@ -40,6 +43,41 @@ class AccessTests(ServerCase):
             self.server.last_active -= self.server.settings.expire
             self.assertEqual(self.request("GET", "")[0], 410)
         self.assertNotIn(self.server.key, log.getvalue())
+
+    def test_protected_routes_follow_approval_and_expiry_in_all_modes(self):
+        for mode in ("both", "send", "receive"):
+            self.server.settings = replace(self.settings, mode=mode, approve=True)
+            for method, route in [
+                ("GET", "_app/events"),
+                ("GET", "_app/files"),
+                ("GET", "_app/app.js"),
+                ("GET", "_app/style.css"),
+                ("GET", "_app/all.zip"),
+                ("GET", "file?preview"),
+                ("GET", "file"),
+                ("PUT", "file"),
+                ("DELETE", "_app/partial"),
+                ("PUT", "_app/clipboard"),
+                ("DELETE", "_app/clipboard"),
+            ]:
+                with self.subTest(mode=mode, method=method, route=route):
+                    self.assertEqual(self.request(method, route)[0], 403)
+                    self.server.last_active -= self.settings.expire
+                    self.assertEqual(self.request(method, route)[0], 410)
+                    self.server.last_active += self.settings.expire
+        self.assertEqual(self.contents(), [])
+
+    def test_failed_code_consumed_and_new_session_rejects_old_link(self):
+        self.server.settings = replace(self.settings, approve=True)
+        with redirect_stdout(io.StringIO()):
+            self.request("GET", "")
+        challenge, (code, _) = next(iter(self.server.pairings.items()))
+        for attempt in ("wrong", code):
+            self.assertEqual(self.request("POST", "", f"id={challenge}&code={attempt}")[0], 403)
+        with MyDropServer(self.settings) as fresh:
+            self.assertNotEqual(fresh.key, self.server.key)
+            self.assertFalse(fresh.devices)
+            self.assertEqual(self.request("GET", "_app/files", key=fresh.key)[0], 404)
 
     def test_mode_and_capacity(self):
         self.server.settings = replace(self.settings, mode="send")
@@ -114,6 +152,17 @@ class SecureSession(unittest.TestCase):
                     with conn.getresponse() as response:
                         self.assertEqual(response.status, 200)
                         self.assertIn(b"MyDrop", response.read())
+                    worker.join(timeout=3)
+                    server.settings = replace(settings, approve=True)
+                    server.pairings["test"] = ("test", time.monotonic())
+                    worker = threading.Thread(target=server.handle_request)
+                    worker.start()
+                    conn.request("POST", f"/{server.key}/", "id=test&code=test")
+                    with conn.getresponse() as approved:
+                        self.assertEqual(approved.status, 303)
+                        self.assertIn(
+                            "HttpOnly; SameSite=Strict; Secure", approved.getheader("Set-Cookie")
+                        )
                 finally:
                     conn.close()
                     worker.join(timeout=3)

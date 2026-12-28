@@ -38,6 +38,7 @@ class Control(socketserver.StreamRequestHandler):
             app = self.server.app
             info = {
                 "pid": os.getpid(),
+                "bound": app.server_address[0],
                 "stopping": app.stopping.is_set(),
                 "expired": bool(app.expired()),
                 "folder": str(app.settings.folder),
