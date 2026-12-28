@@ -1,5 +1,6 @@
 """Collect redistribution notices from the actual frozen build and locked inputs."""
 
+import hashlib
 import json
 import platform
 import sys
@@ -19,6 +20,19 @@ def text(path):
     return content
 
 
+def library_credits(dist):
+    """Retain the contributor notices stripped when freezing Python source."""
+    credits = set()
+    for entry in dist.files or ():
+        if entry.suffix == ".py":
+            for line in Path(dist.locate_file(entry)).read_text(encoding="utf-8").splitlines():
+                if line.startswith("#") and "Copyright (C)" in line:
+                    credits.add(line[1:].strip())
+    if not credits:
+        raise ValueError(f"Missing source credits for {dist.name}")
+    return "\n".join(sorted(credits))
+
+
 def python_notices(name, locked):
     dist = distribution(name)
     key = dist.name.lower().replace("_", "-")
@@ -30,13 +44,23 @@ def python_notices(name, locked):
         if entry.parts[0].endswith(".dist-info")
         and entry.name.upper().startswith(("LICENSE", "COPYING", "NOTICE"))
     )
+    if not files and (key, dist.version) == ("pyobjc-core", "13.1"):
+        # The universal2 wheel lacks License.txt. Use the matching locked sdist.
+        license_path = MATERIALS / "pyobjc-core-13.1.txt"
+        digest = hashlib.sha256(license_path.read_bytes()).hexdigest()
+        if digest != "0ca04b07928d4872b9d9bb22187ca0426dd8bfab08f26eada0999a71dc81aaff":
+            raise ValueError("Unexpected PyObjC source license")
+        files = [license_path]
     if not files or (
         key == "pystray" and not {"COPYING", "COPYING.LGPL"} <= {f.name for f in files}
     ):
         raise ValueError(f"Missing license materials for {name}")
     yield f"{key} {dist.version} — https://pypi.org/project/{key}/{dist.version}/"
+    if key in ("pystray", "python-xlib"):
+        yield library_credits(dist)
     for file in files:
-        yield f"{file.name}\n{text(Path(dist.locate_file(file)))}"
+        path = file if file.is_absolute() else Path(dist.locate_file(file))
+        yield f"{file.name}\n{text(path)}"
 
 
 def collect(binary):
@@ -57,6 +81,8 @@ def collect(binary):
 
     lock = tomllib.loads(text(ROOT / "uv.lock"))
     locked = {p["name"]: p["version"] for p in lock["package"]}
+    if locked["pystray"] != "0.19.5" or locked["python-xlib"] != "0.33":
+        raise ValueError("Review LGPL sources and attributions for this version")
     if locked["watchfiles"] != "1.3.0":
         raise ValueError("Refresh the watchfiles Rust notices")
     metadata = {
@@ -73,6 +99,23 @@ def collect(binary):
     noble = json.loads(text(ROOT / "package-lock.json"))["packages"]["node_modules/@noble/hashes"]
     native = sorted(Path(k).as_posix() for k, v in archive.toc.items() if v[-1] == "b")
     yield f"MyDrop {locked['mydrop']} for {sys.platform} {platform.machine()}"
+    yield (
+        "This application includes pystray under the GNU LGPL version 3 or later. "
+        "The license covers the library and its use. See COPYING and COPYING.LGPL below.\n"
+        "Source: https://github.com/moses-palmer/pystray/tree/v0.19.5"
+    )
+    if "Xlib" in modules:
+        yield (
+            "This application includes python-xlib under the GNU LGPL version 2.1 or later. "
+            "The license covers the library and its use. See the python-xlib LICENSE below.\n"
+            f"Source: {next(p for p in lock['package'] if p['name'] == 'python-xlib')['sdist']['url']}"
+        )
+    yield (
+        "You may modify these libraries, rebuild MyDrop with compatible replacements "
+        "and reverse engineer it to debug such changes.\n"
+        "This software is based in part on the work of the Independent JPEG Group.\n"
+        "This software is based in part on the work of the FreeType Team."
+    )
     yield text(ROOT / "LICENSE")
     yield f"@noble/hashes {noble['version']} — {noble['resolved']}\n{text(js)}"
     if sys.platform.startswith("linux"):
@@ -91,9 +134,6 @@ def collect(binary):
     yield text(MATERIALS / "python-runtime.txt")
     if sys.platform.startswith("linux"):
         yield text(MATERIALS / "linux-runtime.txt")
-    yield "pystray — Copyright (C) 2016-2022 Moses Palmér. LGPL version 3 or later."
-    if "Xlib" in modules:
-        yield "Python X Library — Copyright (C) 2000-2002 Peter Liljenberg. LGPL version 2.1 or later."
     for name in sorted(packages):
         yield from python_notices(name, locked)
     yield text(MATERIALS / "watchfiles-rust.txt")
