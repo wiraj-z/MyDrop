@@ -6,7 +6,7 @@ Choose **one** method below. Download the matching file from [the latest publish
 
 [Windows](#windows) · [macOS](#macos) · [Ubuntu or Debian](#ubuntu-or-debian) · [Fedora](#fedora) · [Standalone Linux](#standalone-linux) · [From source](#from-source)
 
-Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python. Check the release version first. The following notice instructions apply to v0.1.1. Keep the standalone executable with its accompanying `MyDrop-NOTICES.txt` file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/doc/mydrop/.
+Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python. Check the release version first. The following notice instructions apply to v0.1.1. Keep the standalone executable with its accompanying `MyDrop-NOTICES.txt` file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/licenses/mydrop/.
 
 ## Verify a download
 

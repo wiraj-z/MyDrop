@@ -19,7 +19,7 @@ check_package() {
     esac
 
     test "$(mydrop --version)" = "$2"
-    echo "$3  /usr/share/doc/mydrop/MyDrop-NOTICES.txt" | sha256sum -c -
+    echo "$3  /usr/share/licenses/mydrop/MyDrop-NOTICES.txt" | sha256sum -c -
     pid=$(mydrop start --background --host 127.0.0.1 --port 0 --approve |
       sed -nE "s/^Background PID ([0-9]+)\\..*/\\1/p")
     test -n "$pid"
@@ -32,7 +32,7 @@ check_package() {
       *.rpm) dnf --disablerepo="*" remove -y mydrop ;;
     esac
     test ! -e /usr/bin/mydrop
-    test ! -e /usr/share/doc/mydrop/MyDrop-NOTICES.txt
+    test ! -e /usr/share/licenses/mydrop/MyDrop-NOTICES.txt
   ' sh "$package" "$expected" "$notices" < "release/$package"
 }
 
