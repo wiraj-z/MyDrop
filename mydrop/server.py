@@ -165,7 +165,9 @@ class MyDropServer(ThreadingHTTPServer):
         return self.settings.expire and time.monotonic() - self.last_active >= self.settings.expire
 
     def service_actions(self):
-        if self.clipboard and self.expired():
+        expired = self.expired()
+        self.transfers.sweep(expired)
+        if self.clipboard and expired:
             with self.events:
                 self.clipboard = ""
                 self.changed()

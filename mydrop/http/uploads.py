@@ -64,7 +64,7 @@ def receive(request: Handler, path: Path) -> None:
                 saved = commit_upload(path.parent, tmp_path, path.name)
                 request.server.received(saved)
             finally:
-                tmp_path.unlink(missing_ok=True)
+                request.server.transfers.cleanup(tmp_path)
     except TimeoutError:
         return request.send_error(408)
     except ConnectionError:
@@ -96,9 +96,10 @@ def receive_part(request: Handler, path: Path, size: int, uid: str) -> None:
         return request.send_error(400)
     if settings.max_bytes is not None and total > settings.max_bytes:
         return request.send_error(413)
-    transfer = request.server.transfers.get(uid, path, total)
-    with transfer.lock:
-        if transfer.name != path or transfer.total != total:
+    with request.server.transfers.use(uid, path, total, offset) as transfer:
+        if transfer is None:
+            return request.send_error(409 if offset else 503)
+        if transfer.cancelled or transfer.name != path or transfer.total != total:
             return request.send_error(409)
         if transfer.saved or offset < transfer.offset:
             # Consume repeated bytes before replying to a lost acknowledgement.
@@ -113,10 +114,12 @@ def receive_part(request: Handler, path: Path, size: int, uid: str) -> None:
                 )
             if result != 204:
                 return request.send_error(result)
+        if transfer.cancelled:
+            return request.send_error(409)
         if not transfer.saved and transfer.offset == total:
             path.parent.mkdir(parents=True, exist_ok=True)
             transfer.saved = commit_upload(path.parent, transfer.path, path.name)
-            transfer.path.unlink(missing_ok=True)
+            request.server.transfers.cleanup(transfer.path)
             request.server.received(transfer.saved)
         request.send_response(201 if transfer.saved else 204)
         request.send_header("Upload-Offset", str(transfer.offset))

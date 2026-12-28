@@ -9,6 +9,7 @@ import shutil
 import stat
 import tempfile
 import threading
+import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,15 +102,25 @@ class Transfer:
     path: Path
     offset: int = 0
     saved: Path | None = None
+    active: int = 0
+    cancelled: bool = False
+    retire: bool = False
+    touched: float = field(default_factory=time.monotonic)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class Transfers:
     """Keep retry state for this session. Never reuse a client ID as a path."""
 
+    limit = 65536
+    idle_seconds = 30 * 60
+
     def __init__(self, folder):
+        self.next_sweep = 0.0
+        self.expired = False
         self.folder = folder
         self.items = {}
+        self.pending_cleanup = set()
         self.lock = threading.Lock()
         # Servers sharing a folder coordinate active reservations, including
         # plain PUTs. Keep the lock outside the public file listing.
@@ -159,31 +170,83 @@ class Transfers:
                 if not self.writers:
                     self.writer.release()
 
-    def get(self, uid, name, total):
+    @contextmanager
+    def use(self, uid, name, total, offset):
+        # Pin the record before waiting for the per-upload lock. Never wait
+        # for an upload while holding the registry lock.
         with self.lock:
-            if uid not in self.items:
-                tmp = self.temporary()
-                tmp.close()
-                self.items[uid] = Transfer(name, total, Path(tmp.name))
-            return self.items[uid]
+            transfer = self.items.get(uid)
+            if transfer is None and offset == 0 and len(self.items) < self.limit:
+                with self.temporary() as tmp:
+                    transfer = self.items[uid] = Transfer(name, total, Path(tmp.name))
+            if transfer:
+                transfer.active += 1
+        if transfer is None:
+            yield None
+            return
+        try:
+            with transfer.lock:
+                yield transfer
+        finally:
+            with self.lock:
+                transfer.active -= 1
+                transfer.touched = time.monotonic()
+                if (transfer.cancelled or transfer.retire) and not transfer.saved:
+                    self._discard(uid, transfer)
+
+    def _discard(self, uid, transfer):
+        transfer.cancelled = True
+        if transfer.active:
+            return False
+        try:
+            transfer.path.unlink(missing_ok=True)
+        except OSError:
+            return False  # keep ownership and retry at the next sweep
+        del self.items[uid]
+        return True
 
     def discard(self, uid):
         with self.lock:
             transfer = self.items.get(uid)
-            if transfer and not transfer.saved and transfer.lock.acquire(False):
-                try:
-                    transfer.path.unlink(missing_ok=True)
-                    del self.items[uid]
-                finally:
-                    transfer.lock.release()
+            return not transfer or transfer.saved is not None or self._discard(uid, transfer)
+
+    def cleanup(self, path):
+        # A transient failure after publication must not turn a save into a failed PUT.
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            with self.lock:
+                self.pending_cleanup.add(path)
+
+    def sweep(self, expired=False):
+        now = time.monotonic()
+        if now < self.next_sweep and (not expired or self.expired):
+            return
+        self.next_sweep = now + 30
+        self.expired = expired
+        with self.lock:
+            for path in list(self.pending_cleanup):
+                with suppress(OSError):
+                    path.unlink(missing_ok=True)
+                    self.pending_cleanup.remove(path)
+            for uid, transfer in list(self.items.items()):
+                if transfer.saved:
+                    continue
+                if transfer.active:
+                    # Expiry stops future requests but lets an admitted final chunk finish.
+                    transfer.retire |= bool(expired)
+                elif expired or transfer.cancelled or now - transfer.touched >= self.idle_seconds:
+                    self._discard(uid, transfer)
 
     def close(self):
-        for uid in list(self.items):
-            self.discard(uid)
+        self.next_sweep = 0
+        self.sweep(expired=True)
         if self.lease.is_locked:
             self.lease.release()
-            with suppress(OSError):
-                Path(self.lease.lock_file).unlink(missing_ok=True)
+            # A failed unlink must leave a marker for next-start cleanup.
+            if not self.pending_cleanup and all(t.saved for t in self.items.values()):
+                with suppress(OSError):
+                    Path(self.lease.lock_file).unlink(missing_ok=True)
 
 
 def receive_chunk(stream, transfer, count, checksum):

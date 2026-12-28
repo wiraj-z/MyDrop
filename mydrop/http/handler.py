@@ -107,8 +107,8 @@ class Handler(BaseHTTPRequestHandler):
             return clipboard.update(self)
         if route != "_app/partial":
             return self.send_error(404)
-        self.server.transfers.discard(self.headers.get("Upload-Id"))
-        self.send_response(204)
+        removed = self.server.transfers.discard(self.headers.get("Upload-Id"))
+        self.send_response(204 if removed else 202)
         self.end_headers()
 
     def do_PUT(self):
