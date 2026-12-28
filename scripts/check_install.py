@@ -15,6 +15,13 @@ from urllib.parse import urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 
+def running(status, pid):
+    return any(
+        re.fullmatch(rf"PID {re.escape(pid)}  background  running  both  .+", line)
+        for line in status.splitlines()
+    )
+
+
 def verify(executable):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -63,7 +70,7 @@ def verify(executable):
             url = re.search(r"http://127\.0\.0\.1:\d+/[^\s]+/", output)[0]
             assert url in run("qr", *target, cwd=elsewhere)
             status = run("status", *target, cwd=elsewhere)
-            assert "running" in status and url not in status
+            assert running(status, pid) and url not in status
             browser = build_opener(ProxyHandler({}), HTTPCookieProcessor(CookieJar()))
 
             def read(path="", **options):
@@ -94,7 +101,7 @@ def verify(executable):
             assert json.loads(read("_app/files"))["clipboard"]["text"] == "Hello 📝"
         finally:
             run("stop", *target, cwd=elsewhere)
-        assert "No running" in run("status", *target)
+        assert run("status", *target).strip() == "No running MyDrop session."
         print("Verified background launch, pairing, bundled assets, transfers and shutdown.")
 
 

@@ -20,9 +20,12 @@ check_package() {
 
     test "$(mydrop --version)" = "$2"
     echo "$3  /usr/share/doc/mydrop/MyDrop-NOTICES.txt" | sha256sum -c -
-    mydrop start --background --host 127.0.0.1 --port 0 --approve >/dev/null
-    mydrop status | grep -q running
-    mydrop stop
+    pid=$(mydrop start --background --host 127.0.0.1 --port 0 --approve |
+      sed -nE "s/^Background PID ([0-9]+)\\..*/\\1/p")
+    test -n "$pid"
+    mydrop status --pid "$pid" | grep -Eq "^PID $pid  background  running  both  .+$"
+    mydrop stop --pid "$pid"
+    test "$(mydrop status --pid "$pid")" = "No running MyDrop session."
 
     case "$1" in
       *.deb) apt-get remove -y mydrop ;;
