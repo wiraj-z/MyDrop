@@ -158,6 +158,58 @@ class Commands(unittest.TestCase):
                 if thread.is_alive():
                     app.shutdown()
 
+    def test_drain_before_unregister(self):
+        import threading
+        from http.client import HTTPConnection
+
+        from mydrop import MyDropServer
+        from mydrop.session import manage, query, sessions
+        from mydrop.storage import commit_upload
+
+        settings = Settings(host="127.0.0.1", folder=self.home / "files")
+        writing, release = threading.Event(), threading.Event()
+
+        def blocked_commit(*args):
+            writing.set()
+            release.wait(10)
+            return commit_upload(*args)
+
+        with (
+            MyDropServer(settings) as app,
+            patch("mydrop.http.uploads.commit_upload", blocked_commit),
+        ):
+            started = threading.Event()
+
+            def serve():
+                with manage(app, "unused", background=True):
+                    started.set()
+                    app.serve_forever(0.01)
+
+            thread = threading.Thread(target=serve, daemon=True)
+            thread.start()
+            self.assertTrue(started.wait(5))
+            conn = HTTPConnection(*app.server_address, timeout=5)
+            try:
+                record, _ = sessions()[0]
+                conn.request("PUT", f"/{app.key}/file", b"accepted")
+                self.assertTrue(writing.wait(3))
+                self.assertIsNotNone(query(record, "stop"))
+                self.assertIn("background  stopping", self.output("status"))
+                with self.assertRaisesRegex(SystemExit, "stopping"):
+                    main(["qr"])
+                self.assertTrue(query(record, "stop")["stopping"])
+                self.assertFalse((settings.folder / "file").exists())
+                release.set()
+                self.assertEqual(conn.getresponse().status, 201)
+            finally:
+                release.set()
+                conn.close()
+                app.shutdown()
+                thread.join(5)
+            self.assertFalse(thread.is_alive())
+            self.assertEqual((settings.folder / "file").read_bytes(), b"accepted")
+            self.assertFalse(record.exists())
+
     def test_background_launch_and_options(self):
         from unittest.mock import MagicMock
 
