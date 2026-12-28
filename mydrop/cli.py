@@ -124,6 +124,13 @@ def run(settings, detached):
 
 
 def main(argv=None):
+    try:
+        return dispatch(argv)
+    except OSError as exc:
+        raise SystemExit(f"MyDrop: {exc}") from exc
+
+
+def dispatch(argv):
     args = list(sys.argv[1:] if argv is None else argv)
     command = args.pop(0) if args and not args[0].startswith("-") else "start"
     if command == "config":
@@ -137,18 +144,13 @@ def main(argv=None):
     if background:
         args.remove("--background")
     settings = parse_args(args)
-    try:
-        if background and not detached:
-            if settings.tray:
-                raise SystemExit(
-                    "Use --no-tray with --background. The tray runs in the foreground."
-                )
-            info = start_background(args)
-            show_link(info["url"])
-            guidance(settings, info["bound"], info["url"])
-            print(f"Background PID {info['pid']}. Files are kept in: {info['folder']}")
-            print("Use mydrop devices for approval codes and mydrop stop to stop sharing.")
-        else:
-            run(settings, detached)
-    except OSError as exc:
-        raise SystemExit(f"MyDrop: {exc}") from exc
+    if background and not detached:
+        if settings.tray:
+            raise SystemExit("Use --no-tray with --background. The tray runs in the foreground.")
+        info = start_background(args)
+        show_link(info["url"])
+        guidance(settings, info["bound"], info["url"])
+        print(f"Background PID {info['pid']}. Files are kept in: {info['folder']}")
+        print("Use mydrop devices for approval codes and mydrop stop to stop sharing.")
+    else:
+        run(settings, detached)

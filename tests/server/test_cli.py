@@ -68,6 +68,16 @@ tray = true
         self.assertFalse(cli.tray)
         self.assertEqual(cli.timeout, 42)
 
+    def test_os_errors_have_a_cli_message_and_leave_no_partial_config(self):
+        with patch.object(Path, "mkdir", side_effect=PermissionError("denied")):
+            for args in (["config", "--init"], ["status"]):
+                with self.assertRaisesRegex(SystemExit, "MyDrop: denied"):
+                    main(args)
+        with patch("mydrop.config.format_settings", side_effect=OSError("full")):
+            with self.assertRaisesRegex(SystemExit, "MyDrop: full"):
+                main(["config", "--init"])
+        self.assertFalse(config_path().exists())
+
     def test_invalid_values(self):
         for text in [
             "[broken",
