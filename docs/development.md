@@ -4,7 +4,7 @@
 
 ## Set up a checkout
 
-Use Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.13 or 3.14, and Node.js 24.15 or newer in the 24.x series with npm. CI tests both Python versions on Linux, Windows and macOS.
+Use Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.13 or 3.14, and Node.js 24.15 or newer in the 24.x series with npm. CI uses uv 0.12.15 and tests both Python versions on Linux, Windows and macOS.
 
 If you don't have a checkout yet, clone the repository. For a pull request, use your fork's clone URL instead.
 
@@ -13,11 +13,13 @@ git clone https://github.com/wiraj-z/MyDrop.git
 cd MyDrop
 ```
 
-Run the remaining commands from the repository root. Setup installs JavaScript dependencies, builds the browser client and creates a Python environment using the lockfile.
+Run the remaining commands from the repository root. Setup installs JavaScript dependencies, builds the browser client and syncs the Python environment with the lockfile.
 
 ```sh
 npm run setup
 ```
+
+After switching versions, run `uv sync --locked` to refresh the checkout’s Python environment. Check its version with `uv run --locked mydrop --version`.
 
 To try a change locally, start a session that only this computer can reach.
 
@@ -99,10 +101,10 @@ The tests cover upload retries after a lost response, file contents, live update
 
 ### Installation check
 
-With the installed MyDrop command on your `PATH`, stop any background session first. This check runs outside the checkout and exercises pairing, file transfers, clipboard sharing and shutdown.
+Pass the path to the executable you want to check. The example uses the [standalone build](#build-packages) and also works on Windows, where the script adds `.exe`. The check uses a temporary directory and isolated settings to exercise pairing, file transfers, clipboard sharing and shutdown.
 
 ```sh
-uv run --locked python scripts/check_install.py
+uv run --locked python scripts/check_install.py ./release/MyDrop
 ```
 
 ### Optional transfer benchmark
@@ -122,13 +124,13 @@ npm run build
 uv build --wheel
 ```
 
-**Standalone executable** — Run on the target operating system. PyInstaller builds the executable with managed CPython 3.14.7 build 20260901. The staging script adds the installer and generated notices to `release/`. Review the [license inventory](../packaging/licenses/README.md) before distributing a build.
+**Standalone executable** — Build on the target operating system in a clean checkout. Use uv 0.12.15 to obtain managed CPython 3.14.7 build 20260901. The build checks this exact runtime against the [license inventory](../packaging/licenses/README.md) and stages the executable, installer and notices in `release/`.
 
 ```sh
 npm run bundle
 ```
 
-**Linux packages** — On x86-64 Linux, this builds the standalone executable using uv-managed Python 3.14, then produces `release/mydrop.deb` and `release/mydrop.rpm`. The packaging script downloads nFPM with curl and checks its SHA-256 digest before use.
+**Linux packages** — On x86-64 Linux, this runs the standalone build above and produces `release/mydrop.deb` and `release/mydrop.rpm`. The packaging script downloads nFPM with curl and checks its SHA-256 digest before use.
 
 ```sh
 npm run package:linux
@@ -156,10 +158,12 @@ uv run --locked --managed-python --python 3.14.7 --group bundle --extra desktop 
 
 The command compares the executable inventory and notices, checks the architecture and ZIP entries, and prints a SHA-256 digest. Pass the archive filename and the build step's digest as the two arguments to `uv run --locked python scripts/check_standalone.py`. The check uses a temporary install directory. The Windows installer also edits the user Path, which the test restores in a finally block. Use only a disposable Windows runner for this test.
 
-The test exercises a new approved loopback session, symlink or junction filtering, content hashes and manual removal. It cannot validate OS trust dialogs or physical devices. Save the runner logs for the [release checklist](../audit/v0.1.1-release-gates.md).
+The test exercises an approved loopback session, symlink or junction filtering, content hashes and manual removal. Check OS trust dialogs and transfers with physical devices separately.
 
 ## How releases work
 
-The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on branch pushes and pull requests. Pushing a numeric version tag in the form `vMAJOR.MINOR.PATCH` also triggers publication. The Linux packaging step checks that the tag matches [the project version](../pyproject.toml).
+The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on pull requests and pushes to `main`. These runs do not publish anything. All six jobs test the wheel and installed CLI. The three Python 3.14 jobs also build and test standalone packages.
 
-After all six jobs pass, the workflow publishes the three platform ZIPs, the DEB and RPM packages, and `checksums.txt` using the matching `docs/releases/vMAJOR.MINOR.PATCH.md` file. Review the [candidate notes](releases/v0.1.1.md) and clear every release gate before creating a tag. A missing or empty notes file stops publication.
+**Pushing a numeric version tag triggers publication.** Before tagging, check that `vMAJOR.MINOR.PATCH` matches the [project version](../pyproject.toml), review the [release notes](releases/v0.1.1.md) and complete platform and license checks.
+
+The tag push reruns all six jobs. If they pass, the publish job generates and verifies `checksums.txt` and creates a GitHub release with the three platform ZIPs, DEB, RPM and checksums. A version mismatch or a missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.

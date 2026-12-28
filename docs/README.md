@@ -2,6 +2,8 @@
 
 New to [MyDrop](../README.md)? Start with [installation and your first transfer](getting-started.md).
 
+These guides describe the v0.1.1 candidate. Run `mydrop --version` to check your installation. For v0.1.0, see the [original release notes](releases/v0.1.0.md) and [known ZIP limitation](../README.md#install).
+
 | I want to… | Guide |
 | --- | --- |
 | Share a folder, send text or keep a session running | [Using MyDrop](usage.md) |

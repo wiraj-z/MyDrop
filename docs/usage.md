@@ -2,7 +2,7 @@
 
 [First transfer](../README.md#quick-start) · [Settings](configuration.md) · [Troubleshooting](troubleshooting.md)
 
-The computer runs the session. Other devices join by opening the link in a browser. Each start command below begins a new session, so stop the previous one with **Ctrl+C** before trying another.
+The computer runs the session. Other devices join by opening the link in a browser. Between examples, stop a foreground session with **Ctrl+C** or a background session with `mydrop stop`.
 
 ## Choose what visitors can do
 
@@ -46,7 +46,7 @@ By default, visitors see only files directly inside the shared folder. To includ
 mydrop --approve --folder "./Photos" --folders
 ```
 
-Use a dedicated folder under your control. Avoid folders modified by other users, sync tools or mount changes during sharing. MyDrop skips names beginning with a dot and symbolic links. Review the rest of the folder before giving anyone access.
+Use a dedicated folder under your control. Avoid folders modified by other users, sync tools or mount changes during sharing. MyDrop skips dotfiles, symbolic links, Windows junctions and files with the Windows hidden attribute. Review the rest of the folder before giving anyone access.
 
 ## Send and find files
 
@@ -56,7 +56,9 @@ Use a dedicated folder under your control. Avoid folders modified by other users
 - **Preview** JPEG, PNG, WebP, GIF, MP4 or WebM files when your browser can display them. Tap the filename to download the file.
 - **Download all (ZIP)** includes every visible file in the share, even when a search has narrowed the list. MyDrop prepares one ZIP per session at a time in system temporary storage outside the share. Allow room for the complete archive. If files change or become unreadable, check the error in the new tab, refresh the list and retry. Keep originals until you verify the download.
 
-If the browser shows **Save unconfirmed**, choose **Retry** in the same tab to ask for confirmation with the same upload ID. **Cancel** requests cleanup of unfinished data. A save already underway may finish. Neither **Cancel** nor **Dismiss** deletes a saved file. Check the receiver before starting over.
+When the progress bar fills, the browser may still show **Waiting for save confirmation…**. Look for the saved filename under **Completed uploads**. If you see **Save unconfirmed**, choose **Retry** in the same tab to check with the same upload ID.
+
+**Cancel** and **Dismiss** request cleanup of unfinished data. A save already underway may finish. Neither action deletes a saved file. Check the receiver before starting over.
 
 The server keeps up to 65,536 browser upload records per session, including receipts for saved files. A full registry refuses new IDs. Let active work finish and start a fresh session. Use storage supporting hard links or atomic rename without replacement. If neither works, move the share to a supported local filesystem.
 
@@ -76,10 +78,10 @@ Everyone in the session can read and replace the latest message. The default lim
 
 ## Keep sharing in the background
 
-Start a background session to keep it running after closing the terminal.
+Start a background session to keep it running after closing the terminal. Tray controls require a foreground session, so this command turns them off for this launch.
 
 ```sh
-mydrop start --background --approve
+mydrop start --background --no-tray --approve
 ```
 
 Check pending requests and match the request ID on the phone to its code. Only browsers receiving live updates appear in the list of live browsers.
@@ -94,7 +96,7 @@ Show the QR code and session link again.
 mydrop qr
 ```
 
-Check running and expired sessions.
+List running, stopping and expired sessions.
 
 ```sh
 mydrop status

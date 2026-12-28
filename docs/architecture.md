@@ -47,9 +47,13 @@ sequenceDiagram
     end
 ```
 
-If a reply is lost, the browser can resend the same chunk. The server recognizes the upload ID and position, so the file doesn't get duplicate bytes. The tab holds the retry information and the server keeps upload progress for that session.
+If a reply is lost, the same tab can resend the chunk. The server checks the upload ID and position to avoid appending duplicate bytes. It removes idle partial uploads after 30 minutes and keeps receipts for completed uploads until the session ends. Reloading the tab loses the upload ID.
 
 [Storage](../mydrop/storage.py) keeps unfinished files out of the public list. If the destination name is taken, it adds a number to the filename. The same file visibility rules apply to listings, downloads and ZIP archives.
+
+## Downloading a ZIP
+
+The browser sends a fingerprint of the full file listing with the ZIP request. The [download handler](../mydrop/http/downloads.py) compares it with the current listing, copies the files in bounded chunks to a temporary archive and checks the names and sizes before sending a success response. A stale listing requires a refresh. The archive needs space outside the shared folder.
 
 ## Keeping browsers in sync
 
