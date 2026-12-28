@@ -265,6 +265,22 @@ class Commands(unittest.TestCase):
         ):
             start_background([])
 
+    def test_install_status_requires_the_right_session(self):
+        from scripts.check_install import running
+
+        row = "PID 234  background  running  both  /tmp/two words"
+        self.assertTrue(running(f"another session\r\n{row}\r\n", "234"))
+        self.assertFalse(running(row, "23"))
+        for state in ("expired", "stopping"):
+            self.assertFalse(running(row.replace("running", state), "234"))
+        for invalid in (
+            "",
+            "No running MyDrop session.",
+            row.replace("both", "send"),
+            row.replace("background", "foreground"),
+        ):
+            self.assertFalse(running(invalid, "234"))
+
     def test_command_errors(self):
         with self.assertRaisesRegex(SystemExit, "tray"):
             main(["start", "--tray", "--background"])
