@@ -59,6 +59,11 @@ def collect(binary):
     locked = {p["name"]: p["version"] for p in lock["package"]}
     if locked["watchfiles"] != "1.3.0":
         raise ValueError("Refresh the watchfiles Rust notices")
+    metadata = {
+        Path(n).as_posix() for n in archive.toc if n.startswith("mydrop-") and ".dist-info" in n
+    }
+    if metadata != {f"mydrop-{locked['mydrop']}.dist-info/METADATA"}:
+        raise ValueError("Unexpected local build metadata in executable")
     version = platform.python_version()
     if version != "3.14.7" or text(Path(sys.base_prefix) / "BUILD") != "20260901":
         raise ValueError("Refresh the standalone Python license inventory before bundling")
