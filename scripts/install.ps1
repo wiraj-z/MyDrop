@@ -8,7 +8,18 @@ if (Test-Path -LiteralPath $Destination) {
     throw "An installation already exists at $Destination. No files changed."
 }
 [System.IO.Directory]::CreateDirectory($BinDir) | Out-Null
-[System.IO.File]::Copy($Executable, $Destination, $false)
+$Notices = Join-Path (Split-Path -Parent $Executable) 'MyDrop-NOTICES.txt'
+$InstalledNotices = Join-Path $BinDir 'MyDrop-NOTICES.txt'
+if ((Get-Item -LiteralPath $Notices).Length -eq 0) {
+    throw "Empty third-party notices. Extract the complete ZIP first."
+}
+[System.IO.File]::Copy($Notices, $InstalledNotices, $false)
+try {
+    [System.IO.File]::Copy($Executable, $Destination, $false)
+} catch {
+    [System.IO.File]::Delete($InstalledNotices)
+    throw
+}
 $UserPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (($UserPath -split ';') -notcontains $BinDir) {
     $NewPath = (@($UserPath, $BinDir) | Where-Object { $_ }) -join ';'

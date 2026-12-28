@@ -17,6 +17,8 @@ contents:
     dst: /usr/share/doc/mydrop/copyright
   - src: mydrop/web/noble-hashes.LICENSE
     dst: /usr/share/doc/mydrop/noble-hashes.LICENSE
+  - src: release/MyDrop-NOTICES.txt
+    dst: /usr/share/doc/mydrop/MyDrop-NOTICES.txt
 overrides:
   deb:
     depends:

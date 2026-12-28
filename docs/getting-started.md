@@ -6,6 +6,8 @@ Choose **one** method below. Download the matching file from [the v0.1.0 release
 
 [Windows](#windows) · [macOS](#macos) · [Ubuntu or Debian](#ubuntu-or-debian) · [Fedora](#fedora) · [Standalone Linux](#standalone-linux) · [From source](#from-source)
 
+Keep the standalone executable with its accompanying MyDrop-NOTICES.txt file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/doc/mydrop/.
+
 ## Verify a download
 
 Before installing, open a terminal in the download folder. Compare the SHA-256 value for your file with the matching line in [checksums.txt](https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/checksums.txt). Letter case doesn't matter. If the values differ, discard the file and download it again.
@@ -138,7 +140,7 @@ sudo dnf remove mydrop
 
 ### ZIP installations
 
-The installer won't overwrite an existing copy. Delete just the installed executable. For an update, run the new installer next.
+The installer won't overwrite an existing copy. Delete the installed executable and its adjacent `MyDrop-NOTICES.txt` file if present. For an update, run the new installer next.
 
 - Windows installs to `%LOCALAPPDATA%\Programs\MyDrop\mydrop.exe`. If uninstalling, remove the MyDrop folder from your user `Path` too.
 - macOS and Linux use `~/.local/bin/mydrop` unless you set `XDG_BIN_HOME`. Keep shared directories such as `~/.local/bin` on your `PATH`.
