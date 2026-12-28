@@ -63,6 +63,18 @@ def python_notices(name, locked):
         yield f"{file.name}\n{text(path)}"
 
 
+def standalone_version():
+    version = platform.python_version()
+    marker = Path(sys.base_prefix) / "BUILD"
+    build = text(marker) if marker.is_file() else "unknown"
+    if (version, build) != ("3.14.7", "20260901"):
+        raise ValueError(
+            f"Found CPython {version} build {build}. The license inventory requires "
+            "managed CPython 3.14.7 build 20260901 (uv 0.12.15)."
+        )
+    return version
+
+
 def collect(binary):
     from PyInstaller.archive.readers import CArchiveReader
 
@@ -93,9 +105,7 @@ def collect(binary):
     }
     if metadata != {f"mydrop-{locked['mydrop']}.dist-info/METADATA"}:
         raise ValueError("Unexpected local build metadata in executable")
-    version = platform.python_version()
-    if version != "3.14.7" or text(Path(sys.base_prefix) / "BUILD") != "20260901":
-        raise ValueError("Refresh the standalone Python license inventory before bundling")
+    version = standalone_version()
     js = ROOT / "mydrop/web/noble-hashes.LICENSE"
     if js.read_bytes() != (ROOT / "node_modules/@noble/hashes/LICENSE").read_bytes():
         raise ValueError("Browser license differs from the installed dependency")

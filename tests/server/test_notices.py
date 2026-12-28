@@ -4,10 +4,28 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from scripts.notices import library_credits, python_notices, text
+from scripts.notices import library_credits, python_notices, standalone_version, text
 
 
 class NoticeTests(unittest.TestCase):
+    def test_standalone_requires_exact_reviewed_build(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("scripts.notices.sys.base_prefix", directory),
+            patch("platform.python_version", return_value="3.14.7") as version,
+        ):
+            marker = Path(directory) / "BUILD"
+            with self.assertRaisesRegex(ValueError, "build unknown"):
+                standalone_version()
+            marker.write_text("20260902")
+            with self.assertRaisesRegex(ValueError, "build 20260902"):
+                standalone_version()
+            marker.write_text("20260901\n")
+            self.assertEqual(standalone_version(), "3.14.7")
+            version.return_value = "3.14.8"
+            with self.assertRaisesRegex(ValueError, "3.14.8"):
+                standalone_version()
+
     def test_missing_and_empty_materials_fail(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "LICENSE"

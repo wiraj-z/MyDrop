@@ -25,6 +25,9 @@ jobs:
           node-version: 24
           cache: npm
       - uses: astral-sh/setup-uv@v6
+        with:
+          # This download catalog selects the reviewed CPython 3.14.7 build 20260901.
+          version: "0.12.15"
       - run: npm ci
       - run: npm run lint
       - run: npm test

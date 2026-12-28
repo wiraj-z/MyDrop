@@ -1,6 +1,6 @@
 # Standalone redistribution materials
 
-The bundle step uses managed CPython 3.14.7 build 20260901. Run the release build in a clean environment. A Python or watchfiles version change requires reviewing these inputs again.
+The bundle step uses managed CPython 3.14.7 build 20260901. Use uv 0.12.15 in a clean environment, as in CI. Other uv releases can select a different standalone build for the same Python patch version. Before changing uv, check the download URLs for all three targets with `uv python list --only-downloads --all-versions --show-urls --all-platforms --all-arches 3.14.7`. A Python build or watchfiles version change requires reviewing these inputs again.
 
 - `python-runtime.txt` includes the license directory from [python-build-standalone 20260901](https://github.com/astral-sh/python-build-standalone/releases/tag/20260901). The 3.14.7 Linux x86-64 GNU and Darwin arm64 PGO+LTO and Windows x86-64 MSVC PGO full archives had the same texts after normalizing line endings. Additional Zstandard and zlib-ng notices come from Fedora 44 libzstd and zlib-ng. The combined file includes optional libraries.
 - `linux-runtime.txt` includes COPYING3 and COPYING.RUNTIME from Fedora 44 libgcc for GNU runtime libraries. Check the actual native file list for each build.

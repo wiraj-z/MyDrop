@@ -4,11 +4,12 @@ import os
 import subprocess
 import sys
 
-from notices import ROOT
+from notices import ROOT, standalone_version
 from stage_installer import stage
 
 
 def bundle():
+    standalone_version()
     # Stabilize module ordering in PyInstaller only.
     subprocess.run(
         [
