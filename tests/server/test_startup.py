@@ -107,6 +107,14 @@ class Startup(unittest.TestCase):
             qr.return_value.print_ascii.assert_called_once()
             self.assertIn(url, output.getvalue())
             self.assertIn("Loopback", output.getvalue())
+            for message in (
+                "all IPv4",
+                "unencrypted",
+                "Approval is off",
+                "Idle expiry",
+                "reusable",
+            ):
+                self.assertIn(message, output.getvalue())
             factory.return_value.__exit__.assert_called_once()
 
     def test_qr_terminal_fallback(self):

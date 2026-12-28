@@ -215,7 +215,13 @@ class Commands(unittest.TestCase):
 
         from mydrop.session import start_background
 
-        info = {"background": True, "pid": 123, "url": "http://localhost/", "folder": "inbox"}
+        info = {
+            "bound": "0.0.0.0",
+            "background": True,
+            "pid": 123,
+            "url": "http://localhost/",
+            "folder": "inbox",
+        }
         with (
             patch("mydrop.session.sessions", return_value=[("record", info)]),
             self.assertRaisesRegex(SystemExit, "already running"),
@@ -229,7 +235,16 @@ class Commands(unittest.TestCase):
             patch("mydrop.session.query", return_value=info),
             patch("mydrop.cli.show_qr"),
         ):
-            self.assertIn("Background PID 123", self.output("start", "--background", "--approve"))
+            output = self.output("start", "--background", "--approve")
+            for message in (
+                "Background PID 123",
+                "one-time code",
+                "all IPv4",
+                "unencrypted",
+                "Idle expiry",
+                "reusable",
+            ):
+                self.assertIn(message, output)
             self.assertIn("--approve", create.call_args.args[0])
             self.assertNotIn("--background", create.call_args.args[0])
             self.assertTrue((state_dir() / "logs/mydrop.log").is_file())

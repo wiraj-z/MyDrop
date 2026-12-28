@@ -29,6 +29,28 @@ def show_link(url):
     print(f"Scan the code or open this on your phone:  {url}", flush=True)
 
 
+def guidance(settings, bound, url):
+    if bound == "0.0.0.0":
+        print("Warning: listening on all IPv4 interfaces, including reachable VPN adapters.")
+    else:
+        print(f"Listening on {bound}.")
+    if url.startswith("http://127."):
+        print("Loopback address. Use your LAN interface to connect from another device.")
+    print(
+        "HTTPS enabled. Verify certificate trust."
+        if settings.cert
+        else "HTTP is unencrypted. Use a trusted network or configure trusted HTTPS."
+    )
+    print(f"Mode: {settings.mode}. Keep the reusable session link private.")
+    if settings.approve:
+        print("Give each browser its matching one-time code only. Approval lasts for this session.")
+    else:
+        print("Approval is off. Anyone with the link and network access can connect.")
+    print(
+        f"Idle expiry: {settings.expire:g} seconds." if settings.expire else "Idle expiry disabled."
+    )
+
+
 def control(command, args):
     parser = argparse.ArgumentParser(prog=f"mydrop {command}")
     parser.add_argument("--pid", type=int, help="Choose a session from mydrop status")
@@ -90,11 +112,7 @@ def run(settings, detached):
         url = f"{scheme}://{ip}:{port}/{server.key}/"
         if not detached:
             show_link(url)
-            if ip == "127.0.0.1":
-                print("Loopback address. Use your LAN interface to connect from another device.")
-            print(f"Use a trusted network. Mode: {settings.mode}. Keep the session link private.")
-            if settings.approve:
-                print("Give the matching one-time code only to browsers you approve.")
+            guidance(settings, server.server_address[0], url)
             print(f"Files are kept in: {settings.folder}\nPress Ctrl+C to stop.")
         with manage(server, url, detached), suppress(KeyboardInterrupt):
             if settings.tray:
@@ -127,6 +145,7 @@ def main(argv=None):
                 )
             info = start_background(args)
             show_link(info["url"])
+            guidance(settings, info["bound"], info["url"])
             print(f"Background PID {info['pid']}. Files are kept in: {info['folder']}")
             print("Use mydrop devices for approval codes and mydrop stop to stop sharing.")
         else:
