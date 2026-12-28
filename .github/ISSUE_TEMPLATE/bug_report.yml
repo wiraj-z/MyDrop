@@ -1,0 +1,29 @@
+name: Bug report
+description: Tell us what went wrong while installing or using MyDrop.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For a possible vulnerability, [report it privately](https://github.com/wiraj-z/MyDrop/security/advisories/new).
+        Leave out session links, QR codes, approval codes, cookies, addresses and private files.
+  - type: input
+    id: environment
+    attributes:
+      label: What are you using?
+      description: Include the MyDrop version, computer OS, installation method and browser if known.
+      placeholder: MyDrop 0.1.0 on Ubuntu 24.04 (DEB), Safari on iPhone
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: List the steps. Mention any sharing mode or approval settings that matter.
+      placeholder: I started a receive-only session, scanned the QR code and selected two photos.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the error message if you saw one. Remove private details first.
+    validations:
+      required: true
