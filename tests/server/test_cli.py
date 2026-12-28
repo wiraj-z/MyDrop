@@ -222,6 +222,20 @@ class Commands(unittest.TestCase):
             self.assertEqual((settings.folder / "file").read_bytes(), b"accepted")
             self.assertFalse(record.exists())
 
+    def test_stop_timeout_reports_pending_work(self):
+        from unittest.mock import Mock
+
+        record = Mock()
+        record.exists.return_value = True
+        with (
+            patch("mydrop.cli.sessions", return_value=[(record, {})]),
+            patch("mydrop.cli.query", return_value={"stopping": True}),
+            patch("mydrop.cli.time.monotonic", side_effect=[1, 7]),
+        ):
+            output = self.output("stop")
+        self.assertIn("Active transfers may still finish", output)
+        self.assertNotIn("MyDrop stopped", output)
+
     def test_background_launch_and_options(self):
         from unittest.mock import MagicMock
 

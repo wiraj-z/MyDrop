@@ -89,6 +89,46 @@ class UploadTests(ServerCase):
         self.assertEqual(self.contents(), [])
         self.assertEqual(self.send_part(0, b"", total=0), 201)
 
+    def test_receipts_after_duplicate_name_and_dismissal_in_either_mode(self):
+        for mode, uid in [("both", "b" * 32), ("receive", "c" * 32)]:
+            self.server.settings = replace(self.settings, mode=mode)
+            name = f"{mode}.txt"
+            (self.folder / name).write_bytes(b"original")
+            headers = {"Upload-Id": uid}
+            self.assertEqual(self.send_part(0, b"", total=0, name=name, **headers), 201)
+            self.assertEqual(self.request("DELETE", "_app/partial", headers=headers)[0], 204)
+            for _ in range(2):
+                self.assertEqual(self.send_part(0, b"", total=0, name=name, **headers), 201)
+            self.assertEqual((self.folder / name).read_bytes(), b"original")
+            self.assertEqual((self.folder / f"{mode} (1).txt").read_bytes(), b"")
+            self.assertFalse((self.folder / f"{mode} (2).txt").exists())
+
+    def test_low_space_recovery_on_the_last_full_chunk(self):
+        size = 4 * 1024 * 1024
+        self.server.settings = replace(self.settings, max_bytes=size * 2, timeout=5)
+        chunk = b"x" * size
+        self.assertEqual(self.send_part(0, chunk, total=size * 2), 204)
+        with patch("mydrop.server.shutil.disk_usage", return_value=SimpleNamespace(free=1)):
+            # Admission can reject a request before the client finishes sending.
+            conn = HTTPConnection(*self.server.server_address, timeout=5)
+            self.addCleanup(conn.close)
+            conn.request(
+                "PUT",
+                f"/{self.server.key}/movie",
+                headers={
+                    "Upload-Id": "a" * 32,
+                    "Upload-Length": str(size * 2),
+                    "Upload-Offset": str(size),
+                    "Content-Length": str(size),
+                },
+            )
+            with conn.getresponse() as response:
+                self.assertEqual(response.status, 507)
+        self.assertEqual(self.server._reserved, 0)
+        self.assertEqual(self.send_part(size, chunk, total=size * 2), 201)
+        self.assertEqual((self.folder / "movie").read_bytes(), chunk * 2)
+        self.assertEqual(self.server._reserved, 0)
+
     def test_idle_and_expired_partials_and_receipts(self):
         store = self.server.transfers
         store.limit = 2
