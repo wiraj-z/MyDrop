@@ -42,6 +42,8 @@ def control(command, args):
         for _, info in selected:
             kind = "background" if info["background"] else "foreground"
             state = "expired" if info["expired"] else "running"
+            if info["stopping"]:
+                state = "stopping"
             print(f"PID {info['pid']}  {kind}  {state}  {info['mode']}  {info['folder']}")
         return
     if len(selected) != 1:
@@ -54,7 +56,13 @@ def control(command, args):
         deadline = time.monotonic() + 5
         while record.exists() and time.monotonic() < deadline:
             time.sleep(0.05)
-        print("Stopping MyDrop." if record.exists() else "MyDrop stopped.")
+        print(
+            "Stopping MyDrop. Active transfers may still finish. Check mydrop status."
+            if record.exists()
+            else "MyDrop stopped."
+        )
+    elif info["stopping"]:
+        raise SystemExit("Session is stopping.")
     elif info["expired"]:
         raise SystemExit("Session expired. Stop it and start a new session.")
     elif command == "qr":

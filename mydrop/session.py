@@ -38,13 +38,14 @@ class Control(socketserver.StreamRequestHandler):
             app = self.server.app
             info = {
                 "pid": os.getpid(),
+                "stopping": app.stopping.is_set(),
                 "expired": bool(app.expired()),
                 "folder": str(app.settings.folder),
                 "mode": app.settings.mode,
                 "background": self.server.background,
                 "approval": app.settings.approve,
             }
-            if command == b"link" and not info["expired"]:
+            if command == b"link" and not info["expired"] and not info["stopping"]:
                 info["url"] = self.server.url
             elif command == b"devices":
                 with app.events:
@@ -56,7 +57,8 @@ class Control(socketserver.StreamRequestHandler):
                         if time.monotonic() - created < app.settings.timeout and not info["expired"]
                     ]
             self.wfile.write(json.dumps(info).encode() + b"\n")
-            if command == b"stop":
+            if command == b"stop" and not info["stopping"]:
+                app.stopping.set()
                 if app.stop_tray:
                     app.stop_tray()
                 else:
@@ -83,10 +85,14 @@ def manage(app, url, background=False):
             temp.replace(record)
             yield
         finally:
-            record.unlink(missing_ok=True)
-            temp.unlink(missing_ok=True)
-            server.shutdown()
-            worker.join()
+            # Keep status and repeated stop available until accepted work drains.
+            try:
+                app.server_close()
+            finally:
+                record.unlink(missing_ok=True)
+                temp.unlink(missing_ok=True)
+                server.shutdown()
+                worker.join()
 
 
 def query(record, command="status"):

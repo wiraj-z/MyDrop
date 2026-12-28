@@ -134,6 +134,8 @@ class MyDropServer(ThreadingHTTPServer):
             self.stream_slots.release()
 
     def server_close(self):
+        if getattr(self, "_closed", False):
+            return
         self.stopping.set()
         self.changed()
         if self.watcher:
@@ -141,6 +143,7 @@ class MyDropServer(ThreadingHTTPServer):
         super().server_close()
         self.transfers.close()
         self.clipboard = ""
+        self._closed = True
 
     def process_request(self, request, client_address):
         if not self.capacity.acquire(blocking=False):
