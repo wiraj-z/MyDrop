@@ -258,3 +258,20 @@ test("a lost intermediate reply explains receiver checks without claiming a save
   await settle();
   expect(element("#queue").childElementCount).toBe(0);
 });
+
+test("late callbacks cannot cancel or discard after expiry", async () => {
+  select(new File([], "first"), new File([], "second"));
+  await settle();
+  Upload.requests[0]!.finish(503);
+  await settle();
+  const dismiss = element(".failed button:last-child");
+  const cancel = element("#queue li:last-child button");
+  fetchList.mockResolvedValueOnce(new Response(null, { status: 410 }));
+  element("#refresh").click();
+  await settle();
+  fetchList.mockClear();
+  cancel.click();
+  dismiss.click();
+  await settle();
+  expect(fetchList).not.toHaveBeenCalled();
+});
