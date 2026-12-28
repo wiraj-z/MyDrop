@@ -73,9 +73,11 @@ tray = true
             for args in (["config", "--init"], ["status"]):
                 with self.assertRaisesRegex(SystemExit, "MyDrop: denied"):
                     main(args)
-        with patch("mydrop.config.format_settings", side_effect=OSError("full")):
-            with self.assertRaisesRegex(SystemExit, "MyDrop: full"):
-                main(["config", "--init"])
+        with (
+            patch("mydrop.config.format_settings", side_effect=OSError("full")),
+            self.assertRaisesRegex(SystemExit, "MyDrop: full"),
+        ):
+            main(["config", "--init"])
         self.assertFalse(config_path().exists())
 
     def test_invalid_values(self):
