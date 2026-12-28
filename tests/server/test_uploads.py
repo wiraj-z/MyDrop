@@ -73,6 +73,83 @@ class UploadTests(ServerCase):
         self.assertEqual(self.contents(), [])
         self.assertEqual(self.send_part(0, b"", total=0), 201)
 
+    def test_idle_and_expired_partials_and_receipts(self):
+        store = self.server.transfers
+        store.limit = 2
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        uid = "b" * 32
+        self.assertEqual(self.send_part(0, b"saved!", **{"Upload-Id": uid}), 201)
+        self.assertEqual(self.send_part(0, b"denied", **{"Upload-Id": "c" * 32}), 503)
+        partial = store.items["a" * 32]
+        partial.touched -= store.idle_seconds
+        store.next_sweep = 0
+        store.sweep()
+        self.assertFalse(partial.path.exists())
+        self.assertEqual(self.send_part(3, b"def"), 409)
+        self.assertEqual(self.send_part(0, b"saved!", **{"Upload-Id": uid}), 201)
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        self.server.last_active -= self.settings.expire
+        self.server.service_actions()
+        self.assertEqual(list(store.items), [uid])
+        self.assertEqual([p.read_bytes() for p in self.contents()], [b"saved!"])
+
+    def test_busy_discard_and_expiry(self):
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        from mydrop.storage import receive_chunk
+
+        for cancel, data, expected in [
+            (True, b"abcdef", 409),
+            (False, b"abc", 204),
+            (False, b"abcdef", 201),
+        ]:
+            entered, resume = threading.Event(), threading.Event()
+
+            def blocked(*args, entered=entered, resume=resume):
+                entered.set()
+                resume.wait(5)
+                return receive_chunk(*args)
+
+            with patch("mydrop.http.uploads.receive_chunk", blocked), ThreadPoolExecutor(1) as pool:
+                response = pool.submit(self.send_part, 0, data)
+                self.assertTrue(entered.wait(2))
+                store = self.server.transfers
+                if cancel:
+                    self.assertEqual(
+                        self.request("DELETE", "_app/partial", headers={"Upload-Id": "a" * 32})[0],
+                        202,
+                    )
+                else:
+                    store.next_sweep = 0
+                    store.sweep(expired=True)
+                self.assertTrue(store.items["a" * 32].path.exists())
+                resume.set()
+                self.assertEqual(response.result(), expected)
+                self.assertEqual(self.server._reserved, 0)
+                self.assertFalse(list(self.folder.glob("*.tmp")))
+        self.assertEqual((self.folder / "movie").read_bytes(), b"abcdef")
+
+    def test_committed_upload_retains_receipt_when_cleanup_fails(self):
+        store = self.server.transfers
+        with patch("pathlib.Path.unlink", side_effect=PermissionError):
+            self.assertEqual(self.send_part(0, b"abcdef"), 201)
+        self.assertEqual(len(store.pending_cleanup), 1)
+        store.next_sweep = 0
+        store.sweep()
+        self.assertFalse(store.pending_cleanup)
+        self.assertEqual(self.send_part(0, b"abcdef"), 201)
+        self.assertEqual(self.contents(), [self.folder / "movie"])
+
+    def test_failed_unlink_retried(self):
+        self.assertEqual(self.send_part(0, b"abc"), 204)
+        store = self.server.transfers
+        with patch("pathlib.Path.unlink", side_effect=PermissionError):
+            self.assertFalse(store.discard("a" * 32))
+        store.next_sweep = 0
+        store.sweep()
+        self.assertEqual(self.contents(), [])
+
     def test_second_server_does_not_overcommit_space(self):
         with MyDropServer(self.settings) as second, second.transfers.writer:
             self.assertEqual(self.request("PUT", "file", b"abc")[0], 503)
