@@ -94,7 +94,9 @@ chmod +x MyDrop
 
 ## From source
 
-Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built in the release checkout.
+Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built.
+
+To modify the bundled tray libraries, use `MyDrop-0.1.1-source.zip` from the v0.1.1 release and follow [REBUILDING.md](../REBUILDING.md). The commands below install MyDrop with dependencies from the package registry.
 
 ```sh
 uv tool install .

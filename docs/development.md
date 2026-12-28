@@ -160,10 +160,20 @@ The command compares the executable inventory and notices, checks the architectu
 
 The test exercises an approved loopback session, symlink or junction filtering, content hashes and manual removal. Check OS trust dialogs and transfers with physical devices separately.
 
+### Build the source ZIP
+
+Run this from a clean Git checkout after committing your changes. The script reads the project files from `HEAD`, verifies both upstream source downloads and writes `dist/MyDrop-0.1.1-source.zip` for version 0.1.1. The archive includes [REBUILDING.md](../REBUILDING.md), the application and editable copies of the tray libraries.
+
+```sh
+uv run --no-project --python 3.14 python scripts/package_source.py
+```
+
+The native checks compare the source files with the locked wheels, modify each applicable library in a temporary copy, rebuild the client and executable, and verify the changes inside the executable before testing a session. The modified executable is discarded.
+
 ## How releases work
 
-The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on pull requests and pushes to `main`. These runs do not publish anything. All six jobs test the wheel and installed CLI. The three Python 3.14 jobs also build and test standalone packages.
+The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on pull requests and pushes to `main`. The source job shares one ZIP with the test jobs through a temporary Actions artifact. All six matrix jobs test the wheel and installed CLI. The three Python 3.14 jobs also test standalone packages and the source ZIP. These runs do not publish a GitHub release.
 
 **Pushing a numeric version tag triggers publication.** Before tagging, check that `vMAJOR.MINOR.PATCH` matches the [project version](../pyproject.toml), review the [release notes](releases/v0.1.1.md) and complete platform and license checks.
 
-The tag push reruns all six jobs. If they pass, the publish job generates and verifies `checksums.txt` and creates a GitHub release with the three platform ZIPs, DEB, RPM and checksums. A version mismatch or a missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.
+The tag push reruns the source job and test matrix. After they pass, the publish job checks the source ZIP digest against the one used for testing, generates and verifies `checksums.txt`, then publishes the source ZIP, three platform ZIPs, DEB, RPM and checksums together. A version mismatch or missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.

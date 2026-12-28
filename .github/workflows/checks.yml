@@ -8,7 +8,31 @@ permissions:
   contents: read
 
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      filename: ${{ steps.package.outputs.filename }}
+      sha256: ${{ steps.package.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.15"
+      - id: package
+        run: uv run --no-project --python 3.14 python scripts/package_source.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MyDrop-source
+          path: dist/${{ steps.package.outputs.filename }}
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
   tests:
+    needs: source
     strategy:
       fail-fast: false
       matrix:
@@ -62,6 +86,18 @@ jobs:
       - name: Check native ZIP checksum, install, transfer, stop and remove
         if: matrix.python == '3.14'
         run: uv run --locked python scripts/check_standalone.py "MyDrop-${{ runner.os }}.zip" "${{ steps.standalone.outputs.sha256 }}"
+      - uses: actions/download-artifact@v4
+        if: matrix.python == '3.14'
+        with:
+          name: MyDrop-source
+          path: dist
+      - name: Verify source against wheels and rebuild with modified libraries
+        if: matrix.python == '3.14'
+        env:
+          SOURCE_FILE: ${{ needs.source.outputs.filename }}
+          SOURCE_SHA256: ${{ needs.source.outputs.sha256 }}
+        shell: bash
+        run: uv run --locked --managed-python --python 3.14.7 --group bundle --extra desktop python scripts/check_source.py "dist/$SOURCE_FILE" "$SOURCE_SHA256"
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag' && matrix.python == '3.14'
         with:
@@ -80,7 +116,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: tests
+    needs: [source, tests]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -98,8 +134,11 @@ jobs:
         working-directory: packages
         env:
           GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA256: ${{ needs.source.outputs.sha256 }}
         run: |
-          archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip mydrop.deb mydrop.rpm)
+          source_zip="MyDrop-${GITHUB_REF_NAME#v}-source.zip"
+          echo "$SOURCE_SHA256  $source_zip" | sha256sum --check -
+          archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip mydrop.deb mydrop.rpm "$source_zip")
           sha256sum "${archives[@]}" > checksums.txt
           sha256sum --check checksums.txt
           notes="../docs/releases/$GITHUB_REF_NAME.md"

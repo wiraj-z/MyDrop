@@ -12,6 +12,7 @@ Notable changes to MyDrop are recorded here using [Keep a Changelog](https://kee
 - Explain network exposure at startup and handle configuration and control errors consistently.
 - Generate third-party notices for standalone builds, including LGPL contributor credits and image library acknowledgments. Check the Python build against the license inventory before packaging.
 - Verify the standalone ZIP checksum, installer, architecture and package contents on each platform in CI.
+- Provide a matching source ZIP with the tray libraries, [rebuild instructions](REBUILDING.md) and checks for modified library builds.
 
 See the [draft release notes](docs/releases/v0.1.1.md).
 

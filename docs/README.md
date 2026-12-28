@@ -11,6 +11,7 @@ These guides describe the v0.1.1 candidate. Run `mydrop --version` to check your
 | Fix a connection or transfer problem | [Troubleshooting](troubleshooting.md) |
 | Understand how files move between devices | [Architecture](architecture.md) |
 | Build and test a change | [Development](development.md) |
+| Rebuild with modified tray libraries | [Rebuilding MyDrop](../REBUILDING.md) |
 | Submit a fix or suggest an improvement | [Contributing](../CONTRIBUTING.md) |
 | Review the maintenance candidate | [v0.1.1 draft notes](releases/v0.1.1.md) |
 | See what's in a release | [Changelog](../CHANGELOG.md) |
