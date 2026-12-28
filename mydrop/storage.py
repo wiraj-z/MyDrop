@@ -7,6 +7,7 @@ import re
 import secrets
 import shutil
 import stat
+import sys
 import tempfile
 import threading
 import time
@@ -15,6 +16,28 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from filelock import FileLock, Timeout
+
+
+def rename_exclusive(source, destination):
+    """Publish in one operation on filesystems without hard links."""
+    if os.name == "nt":
+        os.rename(source, destination)  # Windows refuses an existing target.
+        return
+
+    import ctypes
+
+    libc = ctypes.CDLL(None, use_errno=True)
+    src, dst = os.fsencode(source), os.fsencode(destination)
+    if sys.platform == "linux" and hasattr(libc, "renameat2"):
+        # AT_FDCWD, RENAME_NOREPLACE
+        result = libc.renameat2(-100, src, -100, dst, 1)
+    elif sys.platform == "darwin" and hasattr(libc, "renamex_np"):
+        result = libc.renamex_np(src, dst, 4)  # RENAME_EXCL
+    else:
+        raise OSError(errno.ENOTSUP, "Atomic no-replace rename unavailable")
+    if result:
+        error = ctypes.get_errno()
+        raise OSError(error, os.strerror(error))
 
 
 def commit_upload(folder, tmp_path, name):
@@ -31,19 +54,11 @@ def commit_upload(folder, tmp_path, name):
         except OSError as exc:
             if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.EXDEV):
                 raise
-            # Filesystem without hard links: claim the name, then swap in.
             try:
-                fd = os.open(candidate, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                rename_exclusive(tmp_path, candidate)
+                return candidate
             except FileExistsError:
                 n += 1
-                continue
-            os.close(fd)
-            try:
-                os.replace(tmp_path, candidate)
-            except OSError:
-                candidate.unlink(missing_ok=True)
-                raise
-            return candidate
 
 
 def valid_name(name):
