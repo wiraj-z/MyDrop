@@ -30,6 +30,7 @@ jobs:
       - run: npm test
       - run: git diff --exit-code -- mydrop/web/app.js
       - run: uv build --wheel
+      - run: uv run --locked python scripts/check_wheel.py
       - run: uv tool install .
       - name: Verify the installed command outside the checkout
         shell: bash
@@ -37,6 +38,7 @@ jobs:
           tool="$(uv tool dir --bin)/mydrop"
           if [[ "$RUNNER_OS" == "Windows" ]]; then tool="${tool}.exe"; fi
           uv run --locked python scripts/check_install.py "$tool"
+      - run: uv tool uninstall mydrop
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
         run: npx playwright install --with-deps chromium webkit
       - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
@@ -50,27 +52,13 @@ jobs:
           bash scripts/check_linux_packages.sh
       - if: matrix.python == '3.14'
         run: uv run --locked python scripts/check_install.py ./release/MyDrop
-      - name: Verify the standalone installer on Linux and macOS
-        if: matrix.python == '3.14' && runner.os != 'Windows'
-        shell: bash
-        run: |
-          export XDG_BIN_HOME="$RUNNER_TEMP/mydrop-bin"
-          sh release/install.sh
-          cmp release/MyDrop-NOTICES.txt "$XDG_BIN_HOME/MyDrop-NOTICES.txt"
-          "$XDG_BIN_HOME/mydrop" --version
-      - name: Verify the standalone Windows installer
-        if: matrix.python == '3.14' && runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          ./release/install.ps1
-          $notice = "$env:LOCALAPPDATA\Programs\MyDrop\MyDrop-NOTICES.txt"
-          if ((Get-FileHash $notice).Hash -ne (Get-FileHash release/MyDrop-NOTICES.txt).Hash) {
-            throw "Installed notices differ"
-          }
-          & "$env:LOCALAPPDATA\Programs\MyDrop\mydrop.exe" --version
-      - name: Package the verified executable and installer
+      - name: Package the verified executable and inspect native licenses
+        id: standalone
         if: matrix.python == '3.14'
         run: uv run --locked --managed-python --python 3.14.7 --group bundle --extra desktop python scripts/package_zip.py
+      - name: Check native ZIP checksum, install, transfer, stop and remove
+        if: matrix.python == '3.14'
+        run: uv run --locked python scripts/check_standalone.py "MyDrop-${{ runner.os }}.zip" "${{ steps.standalone.outputs.sha256 }}"
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag' && matrix.python == '3.14'
         with:

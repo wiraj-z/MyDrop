@@ -1,5 +1,7 @@
 """Assemble the release ZIP and compare its payload with the verified build."""
 
+import hashlib
+import os
 import sys
 import zipfile
 
@@ -40,7 +42,20 @@ def package():
         for file in files:
             if not file.stat().st_size or archive.read(file.name) != file.read_bytes():
                 raise ValueError(f"ZIP content mismatch for {file.name}")
-    print(f"Verified {output.name}")
+    # Pass the digest between build and install steps, without uploading branch artifacts.
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    print(f"Verified {output.name} SHA-256 {digest}")
+    if "GITHUB_OUTPUT" in os.environ:
+        with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as step:
+            print(f"sha256={digest}", file=step)
+    report = notices.read_text(encoding="utf-8")
+    for line in report.splitlines():
+        if " — https://pypi.org/project/" in line:
+            print(line)
+    inventory = report.split("Bundled native files\n", 1)[1]
+    print("Frozen inventory excludes PIL.ImageMath and _imagingmath.")
+    print("Native files for maintainer review")
+    print(inventory.partition("\n\n")[0])
 
 
 if __name__ == "__main__":

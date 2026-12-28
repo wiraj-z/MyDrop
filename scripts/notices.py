@@ -67,7 +67,10 @@ def collect(binary):
     from PyInstaller.archive.readers import CArchiveReader
 
     archive = CArchiveReader(str(binary))
-    modules = {n.split(".")[0] for n in archive.open_embedded_archive("PYZ.pyz").toc}
+    frozen = archive.open_embedded_archive("PYZ.pyz").toc
+    modules = {n.split(".")[0] for n in frozen}
+    if any("imagemath" in n.lower() or "imagingmath" in n.lower() for n in (*frozen, *archive.toc)):
+        raise ValueError("Reassess Pillow GHSA-rr9w-vmjp-9cg9 before bundling ImageMath")
     owners = packages_distributions()
     packages = {"pyinstaller"}
     if not {"PIL", "pystray", "watchfiles", "qrcode", "filelock", "platformdirs"} <= modules:
