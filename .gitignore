@@ -14,5 +14,8 @@ playwright-report/
 release/
 build/
 /MyDrop.spec
+/MyDrop-Linux.zip
+/MyDrop-macOS.zip
+/MyDrop-Windows.zip
 
 .ruff_cache/
