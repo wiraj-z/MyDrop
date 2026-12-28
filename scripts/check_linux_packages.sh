@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 engine=${CONTAINER_ENGINE:-docker}
 expected=$(release/MyDrop --version)
+notices=$(sha256sum release/MyDrop-NOTICES.txt | cut -d" " -f1)
 
 check_package() {
   local image=$1 package=$2
@@ -18,6 +19,7 @@ check_package() {
     esac
 
     test "$(mydrop --version)" = "$2"
+    echo "$3  /usr/share/doc/mydrop/MyDrop-NOTICES.txt" | sha256sum -c -
     mydrop start --background --host 127.0.0.1 --port 0 --approve >/dev/null
     mydrop status | grep -q running
     mydrop stop
@@ -27,7 +29,8 @@ check_package() {
       *.rpm) dnf --disablerepo="*" remove -y mydrop ;;
     esac
     test ! -e /usr/bin/mydrop
-  ' sh "$package" "$expected" < "release/$package"
+    test ! -e /usr/share/doc/mydrop/MyDrop-NOTICES.txt
+  ' sh "$package" "$expected" "$notices" < "release/$package"
 }
 
 check_package docker.io/library/ubuntu:24.04 mydrop.deb

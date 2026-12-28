@@ -56,25 +56,21 @@ jobs:
         run: |
           export XDG_BIN_HOME="$RUNNER_TEMP/mydrop-bin"
           sh release/install.sh
+          cmp release/MyDrop-NOTICES.txt "$XDG_BIN_HOME/MyDrop-NOTICES.txt"
           "$XDG_BIN_HOME/mydrop" --version
       - name: Verify the standalone Windows installer
         if: matrix.python == '3.14' && runner.os == 'Windows'
         shell: pwsh
         run: |
           ./release/install.ps1
+          $notice = "$env:LOCALAPPDATA\Programs\MyDrop\MyDrop-NOTICES.txt"
+          if ((Get-FileHash $notice).Hash -ne (Get-FileHash release/MyDrop-NOTICES.txt).Hash) {
+            throw "Installed notices differ"
+          }
           & "$env:LOCALAPPDATA\Programs\MyDrop\mydrop.exe" --version
       - name: Package the verified executable and installer
-        if: github.ref_type == 'tag' && matrix.python == '3.14'
-        shell: bash
-        run: |
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            files=(release/MyDrop.exe release/install.ps1)
-          else
-            files=(release/MyDrop release/install.sh)
-          fi
-          archive="MyDrop-$RUNNER_OS.zip"
-          uv run --locked python -m zipfile -c "$archive" "${files[@]}" release/MyDrop-NOTICES.txt LICENSE mydrop/web/noble-hashes.LICENSE
-          uv run --locked python -m zipfile -t "$archive"
+        if: matrix.python == '3.14'
+        run: uv run --locked --managed-python --python 3.14.7 --group bundle --extra desktop python scripts/package_zip.py
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag' && matrix.python == '3.14'
         with:
