@@ -32,6 +32,44 @@ class EventTests(ServerCase):
             self.assertGreaterEqual(listing["version"], changed_version)
             self.assertEqual([item["name"] for item in listing["files"]], ["change"])
 
+    def test_shutdown_drains_download_and_live_stream(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        from mydrop.http.downloads import send_file
+
+        self.server.settings = replace(self.settings, refresh=60, timeout=5)
+        (self.folder / "download").write_bytes(b"complete")
+        entered, release = threading.Event(), threading.Event()
+
+        def blocked(*args):
+            entered.set()
+            release.wait(5)
+            return send_file(*args)
+
+        conn = HTTPConnection(*self.server.server_address, timeout=5)
+        self.addCleanup(conn.close)
+        conn.request("GET", f"/{self.server.key}/_app/events")
+        with (
+            conn.getresponse() as stream,
+            patch("mydrop.http.downloads.send_file", blocked),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            self.assertTrue(stream.readline().startswith(b"data:"))
+            download = pool.submit(self.request, "GET", "download")
+            self.assertTrue(entered.wait(3))
+            self.server.shutdown()
+            close = pool.submit(self.server.server_close)
+            try:
+                self.assertTrue(self.server.stopping.wait(2))
+                self.assertFalse(close.done())
+                stream.read()
+            finally:
+                release.set()
+            self.assertEqual(download.result(), (200, b"complete"))
+            close.result(timeout=3)
+            self.assertFalse(self.server.peers)
+            self.assertFalse(self.server.watcher.is_alive())
+
     def test_first_watch_poll_refreshes_without_file_events(self):
         with patch("watchfiles.watch", return_value=iter([set(), set()])) as watch:
             self.server.watch_folder()

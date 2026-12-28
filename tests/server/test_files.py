@@ -141,6 +141,18 @@ class FileTests(ServerCase):
                 self.assertFalse(zipfile.is_zipfile(io.BytesIO(data)))
             self.assertTrue(output.closed)
 
+    def test_zip_rechecks_read_source_and_completed_manifest(self):
+        path = self.folder / "file"
+        path.write_bytes(b"before")
+        url = "_app/all.zip"
+        with patch("os.fstat", side_effect=[path.stat(), self.folder.stat()]):
+            self.assertEqual(self.request("GET", url)[0], 409)
+        with patch.object(zipfile.ZipFile, "infolist", return_value=[]):
+            self.assertEqual(self.request("GET", url)[0], 409)
+        with patch("mydrop.http.downloads.safe_path", side_effect=[path, None]):
+            self.assertEqual(self.request("GET", url)[0], 409)
+        self.assertEqual(self.request("GET", url)[0], 200)
+
     def test_archive_checks_space_changes_and_busy_state(self):
         path = self.folder / "sample"
         path.write_bytes(b"complete")
