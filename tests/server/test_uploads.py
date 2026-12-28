@@ -2,6 +2,7 @@ import errno
 import socket
 from dataclasses import replace
 from http.client import HTTPConnection
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -201,7 +202,15 @@ class UploadTests(ServerCase):
 
     def test_committed_upload_retains_receipt_when_cleanup_fails(self):
         store = self.server.transfers
-        with patch("pathlib.Path.unlink", side_effect=PermissionError):
+        unlink = Path.unlink
+
+        def fail_upload_cleanup(path, *, missing_ok=False):
+            # FileLock also unlinks a probe while acquiring the writer on macOS.
+            if path.parent == self.folder and path.match(f".upload-{store.owner}-*.tmp"):
+                raise PermissionError
+            return unlink(path, missing_ok=missing_ok)
+
+        with patch.object(Path, "unlink", fail_upload_cleanup):
             self.assertEqual(self.send_part(0, b"abcdef"), 201)
         self.assertEqual(len(store.pending_cleanup), 1)
         store.next_sweep = 0
@@ -209,6 +218,7 @@ class UploadTests(ServerCase):
         self.assertFalse(store.pending_cleanup)
         self.assertEqual(self.send_part(0, b"abcdef"), 201)
         self.assertEqual(self.contents(), [self.folder / "movie"])
+        self.assertEqual((self.folder / "movie").read_bytes(), b"abcdef")
 
     def test_failed_unlink_retried(self):
         self.assertEqual(self.send_part(0, b"abc"), 204)
