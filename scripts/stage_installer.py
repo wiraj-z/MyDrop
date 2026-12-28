@@ -4,6 +4,11 @@ import os
 import shutil
 from pathlib import Path
 
+from notices import NOTICE, generate
+
 scripts = Path(__file__).resolve().parent
+release = scripts.parent / "release"
+binary = release / ("MyDrop.exe" if os.name == "nt" else "MyDrop")
+(release / NOTICE).write_bytes(generate(binary))
 installer = "install.ps1" if os.name == "nt" else "install.sh"
-shutil.copyfile(scripts / installer, scripts.parent / "release" / installer)
+shutil.copyfile(scripts / installer, release / installer)

@@ -73,7 +73,7 @@ jobs:
             files=(release/MyDrop release/install.sh)
           fi
           archive="MyDrop-$RUNNER_OS.zip"
-          uv run --locked python -m zipfile -c "$archive" "${files[@]}" LICENSE mydrop/web/noble-hashes.LICENSE
+          uv run --locked python -m zipfile -c "$archive" "${files[@]}" release/MyDrop-NOTICES.txt LICENSE mydrop/web/noble-hashes.LICENSE
           uv run --locked python -m zipfile -t "$archive"
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag' && matrix.python == '3.14'
