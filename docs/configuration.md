@@ -2,9 +2,25 @@
 
 [MyDrop](../README.md) · [Command-line options](#command-line-options) · [HTTPS](#https) · [Session state](#session-state)
 
-Run `mydrop config --init` once to create a starter file. Use `mydrop config` to see its location and your current settings. On Linux the file usually lives at `~/.config/mydrop/config.toml`. Restart the session after editing it.
+## Save your settings
 
-Command-line options override the TOML file, which overrides built-in defaults. Relative paths in TOML start at the configuration directory. Relative paths on the command line start in your current working directory. For example, this configuration requires browser approval and changes the shared folder.
+Create a starter file once. MyDrop prints its location and leaves any existing file untouched.
+
+```sh
+mydrop config --init
+```
+
+You can check the file location, state directory and current settings at any time.
+
+```sh
+mydrop config
+```
+
+On Linux the file usually lives at `~/.config/mydrop/config.toml`. Restart the session after editing it.
+
+Command-line options take precedence over the TOML file. Missing values use the built-in defaults. Relative paths in the file start at the configuration directory. Paths on the command line start in your current directory.
+
+For example, replace the file contents with this configuration to require browser approval and use an inbox folder.
 
 ```toml
 [server]
@@ -25,9 +41,15 @@ max_bytes = 65536
 tray = false
 ```
 
+The starter file lists most settings under their section names. To set an upload limit or a free space reserve, add `max_bytes` or `reserve_bytes` under `[sharing]`. The separate `max_bytes` under `[clipboard]` limits text only. For HTTPS, add `cert` and `key` under `[server]`.
+
 ## Command-line options
 
-Use `--no-approve`, `--no-folders`, `--no-verbose` or `--no-tray` to override a saved switch for one launch. Run `mydrop --help` for all startup options.
+The flags `--no-approve`, `--no-folders`, `--no-verbose` and `--no-tray` turn off saved options for one launch. The built-in help lists all startup options.
+
+```sh
+mydrop --help
+```
 
 | Option | Default | Purpose |
 | --- | --- | --- |
@@ -38,10 +60,10 @@ Use `--no-approve`, `--no-folders`, `--no-verbose` or `--no-tray` to override a 
 | `--approve` | Off | Require a one-time code and issue a browser session cookie. |
 | `--cert PATH`, `--key PATH` | Unset | Enable HTTPS. Both files are required. |
 | `--expire SECONDS` | `1800` | Idle session lifetime. Zero disables expiry. |
-| `--timeout SECONDS` | `30` | Idle socket timeout and pairing-code lifetime. |
-| `--refresh SECONDS` | `5` | Event heartbeat and fallback refresh interval. Zero disables automatic file list updates. |
+| `--timeout SECONDS` | `30` | Idle connection timeout and pairing code lifetime. |
+| `--refresh SECONDS` | `5` | How often to check for changes when live updates are unavailable. Zero turns off automatic refresh. |
 | `--connections N` | `32` | Limit simultaneous connections, including live update streams. |
-| `--uploads N` | `4` | Limit simultaneous upload requests. Browser parallelism also respects the connection budget. |
+| `--uploads N` | `4` | Limit simultaneous uploads. The connection limit can lower this further. |
 | `--text-bytes N` | `65536` | Maximum UTF-8 text size for the shared clipboard. Zero disables it. |
 | `--chunk-bytes N` | `4194304` | Set the browser upload chunk size, in bytes. |
 | `--max-bytes N` | No fixed cap | Limit each upload. Available storage still applies. |
@@ -50,7 +72,7 @@ Use `--no-approve`, `--no-folders`, `--no-verbose` or `--no-tray` to override a 
 | `--tray` | Off | Show native desktop controls and supported notifications. |
 | `--verbose` | Off | Print peer addresses, request methods and status codes without logging request URLs. |
 
-For example, limit each upload to 100 MB and leave 1 GB free.
+To limit each upload to 100 MB and leave 1 GB free, set both limits in bytes.
 
 ```sh
 mydrop --max-bytes 100000000 --reserve-bytes 1000000000
@@ -58,7 +80,7 @@ mydrop --max-bytes 100000000 --reserve-bytes 1000000000
 
 ## HTTPS
 
-Use a PEM certificate chain trusted by your devices and its private key. Store both outside the shared folder. The certificate must cover the address in the session URL.
+Use a PEM certificate chain trusted by your devices and its private key. Store both outside the shared folder. The certificate must cover the address in the session URL. The example assumes the files are named `cert.pem` and `key.pem` in your current directory. Replace those paths with your own if needed.
 
 ```sh
 mydrop --approve --cert ./cert.pem --key ./key.pem
@@ -66,6 +88,28 @@ mydrop --approve --cert ./cert.pem --key ./key.pem
 
 ## Session state
 
-`mydrop config` shows the state directory. It contains private information used to control running sessions. On Linux it defaults to `~/.local/state/mydrop/`. Check `logs/mydrop.log` inside it for background startup errors.
+The [configuration command](#save-your-settings) prints the state directory. This directory contains private credentials for local session controls. On Linux it defaults to `~/.local/state/mydrop/`. Look in `logs/mydrop.log` there for background startup errors. Keep this directory private.
 
-One background session can run alongside foreground sessions. Use `mydrop status` to find a process ID, then select a session with `mydrop qr --pid 1234` or `mydrop stop --pid 1234`. Tray controls require a foreground session. If you enabled the tray in your configuration, add `--no-tray` to a background launch.
+One background session can run alongside foreground sessions. If you have more than one session, find its process ID (PID) first.
+
+```sh
+mydrop status
+```
+
+To display the QR code for one session, replace `1234` with its PID.
+
+```sh
+mydrop qr --pid 1234
+```
+
+To stop that session, use the same PID.
+
+```sh
+mydrop stop --pid 1234
+```
+
+Tray controls require a foreground session. If your settings enable the tray, turn it off for a background launch.
+
+```sh
+mydrop start --background --no-tray --approve
+```
