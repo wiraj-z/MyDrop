@@ -1,0 +1,19 @@
+name: Feature request
+description: Suggest an improvement to sharing files or text with MyDrop.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use sample file names and leave out session links, QR codes and private information.
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task and where you get stuck using MyDrop today.
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: How could MyDrop help?
+      description: If you have an idea, explain how it would work on your computer or in the browser. Feel free to mention workarounds you've tried.
