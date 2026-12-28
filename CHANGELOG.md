@@ -1,0 +1,22 @@
+# Changelog
+
+Notable changes to MyDrop are recorded here using [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Release dates use UTC.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-27
+
+First public release.
+
+### Added
+
+- Local file sharing through a browser, with a QR code and a private session link.
+- File and folder uploads with progress, checksum verification, retry and protection against overwriting existing files.
+- Live file lists, search, sorting, media previews and ZIP downloads.
+- A shared text clipboard for two-way sessions.
+- Upload-only and download-only modes, optional browser approval, idle expiry and HTTPS support.
+- Command-line session controls, background sharing, optional desktop tray controls and TOML settings.
+- Standalone downloads for Windows, macOS and Linux, x86-64 DEB and RPM packages, and SHA-256 checksums.
+
+[Unreleased]: https://github.com/wiraj-z/MyDrop/compare/v0.1.0...main
+[0.1.0]: https://github.com/wiraj-z/MyDrop/releases/tag/v0.1.0

@@ -1,50 +1,153 @@
 # Developing MyDrop
 
-[MyDrop](../README.md) · [Project layout](#project-layout) · [Builds](#building-mydrop) · [Verification](#verification) · [Releases](#publishing-a-release)
+[How it works](architecture.md) · [Contributing](../CONTRIBUTING.md) · [Tests](#run-the-checks) · [Packaging](#build-packages)
 
-Use Node.js 24.15 or newer in the 24.x series with npm and uv. Run `npm run setup` from the repository root to install dependencies and build the browser client. For an editable command that follows Python changes in this checkout, use `uv tool install --editable .`. Add `--reinstall` when switching from a regular installation.
+## Set up a checkout
 
-## Project layout
+Use Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.13 or 3.14, and Node.js 24.15 or newer in the 24.x series with npm. CI tests both Python versions on Linux, Windows and macOS.
 
-| Path | Purpose |
+If you don't have a checkout yet, clone the repository. For a pull request, use your fork's clone URL instead.
+
+```sh
+git clone https://github.com/wiraj-z/MyDrop.git
+cd MyDrop
+```
+
+Run the remaining commands from the repository root. Setup installs JavaScript dependencies, builds the browser client and creates a Python environment using the lockfile.
+
+```sh
+npm run setup
+```
+
+To try a change locally, start a session that only this computer can reach.
+
+```sh
+npm start -- --host 127.0.0.1 --folder ./shared
+```
+
+Open the printed link in a browser. Use sample files in `shared/`, which Git ignores. Press **Ctrl+C** to stop. If only Python changed, skip the browser build and start the server directly.
+
+```sh
+uv run --locked mydrop.py --host 127.0.0.1 --folder ./shared
+```
+
+An editable installation lets you run the command from anywhere and still pick up Python changes in this checkout. If you already installed MyDrop with uv, add `--reinstall` to replace that installation.
+
+```sh
+uv tool install --editable .
+```
+
+## Where to make changes
+
+| Area | Files |
 | --- | --- |
-| [mydrop/cli.py](../mydrop/cli.py) and [mydrop/session.py](../mydrop/session.py) | Commands, local controls and background sessions |
-| [mydrop/config.py](../mydrop/config.py) | TOML settings, CLI flags, validation and sharing permissions |
-| [mydrop/server.py](../mydrop/server.py) | Server lifecycle, resource limits, folder watching and live events |
-| [mydrop/http/](../mydrop/http/) | Routing and common headers in [handler.py](../mydrop/http/handler.py), with separate handlers for pairing, downloads, uploads and clipboard updates |
-| [mydrop/storage.py](../mydrop/storage.py) | File visibility, naming, locking, partial uploads and checksum verification |
-| [mydrop/desktop.py](../mydrop/desktop.py) | Optional tray integration |
-| [frontend/](../frontend/) | TypeScript client. [main.ts](../frontend/main.ts) starts the app, [app.ts](../frontend/app.ts) connects the feature modules and manages live updates |
-| [mydrop/web/](../mydrop/web/) | HTML, CSS, generated browser bundle and third-party license shipped with the Python package |
-| [tests/server/](../tests/server/), [tests/client/](../tests/client/) and [tests/e2e/](../tests/e2e/) | Python, TypeScript and Playwright tests grouped by feature |
-| [scripts/](../scripts/) | Installers, installation checks and the loopback benchmark |
-| [packaging/nfpm.yaml](../packaging/nfpm.yaml) | Linux package contents and dependencies |
-| [checks.yml](../.github/workflows/checks.yml) | CI for Linux, Windows and macOS |
+| Commands, settings and desktop controls | [cli.py](../mydrop/cli.py), [config.py](../mydrop/config.py), [session.py](../mydrop/session.py), [desktop.py](../mydrop/desktop.py) |
+| Server, requests and file handling | [server.py](../mydrop/server.py), [http/](../mydrop/http/), [storage.py](../mydrop/storage.py) |
+| Browser behavior | [TypeScript source](../frontend/) and [response types](../frontend/types.ts) |
+| Page layout and styles | [index.html](../mydrop/web/index.html) and [style.css](../mydrop/web/style.css) |
+| Tests | [Server](../tests/server/), [client](../tests/client/) and [browser](../tests/e2e/) |
+| Installers and packages | [scripts/](../scripts/) and [nfpm.yaml](../packaging/nfpm.yaml) |
 
-For a change to shared text, start with [the Python clipboard handler](../mydrop/http/clipboard.py) and [the TypeScript clipboard module](../frontend/clipboard.ts). If the file listing response changes, update [the listing endpoint](../mydrop/http/downloads.py) and [its TypeScript types](../frontend/types.ts) together.
+For example, a change to shared text might involve both the [Python handler](../mydrop/http/clipboard.py) and the [browser controls](../frontend/clipboard.ts).
 
-## Building MyDrop
+After editing TypeScript, rebuild and commit the generated `mydrop/web/app.js` with your changes. CI checks that this file matches the source.
 
-Edit TypeScript in `frontend/` and HTML and CSS in `mydrop/web/`. Run `npm run build` after TypeScript edits and commit the generated `mydrop/web/app.js` with the source changes. CI checks that the bundle is current. Run `uv build --wheel` to package the Python code and browser assets.
+```sh
+npm run build
+```
 
-Use `npm start` to rebuild and launch the server. Pass options after `--`, for example `npm start -- --approve`. Use `npm run bundle` to build the standalone executable and installer under `release/` on the target operating system. The old `uv run mydrop.py` entry point remains available.
+## Run the checks
 
-On x86-64 Linux, `npm run package:linux` builds the standalone executable with uv-managed Python 3.14 and produces `release/mydrop.deb` and `release/mydrop.rpm`. The first build uses curl to download nFPM and verifies its SHA-256 digest before extraction. Run `bash scripts/check_linux_packages.sh` with Docker or `CONTAINER_ENGINE=podman bash scripts/check_linux_packages.sh` with Podman to test installation and removal in disposable containers.
+Run lint, formatting checks, TypeScript checks, the browser client build and both unit test suites.
 
-## Verification
+```sh
+npm run lint
+npm test
+```
 
-Run `npm run lint` for the same Ruff and Prettier checks as CI. Use `npm run format` to apply automatic fixes and formatting.
+To apply Ruff and Prettier fixes, run the formatter and review its changes.
 
-Run `npm test` to check TypeScript, build the client and run both coverage suites. The tests use synthetic files, temporary folders and local sockets.
+```sh
+npm run format
+```
 
-- `npm run test:client` runs Vitest with jsdom. Statements, branches, functions and lines must each reach 90%. Open `coverage/index.html` for details.
-- `npm run test:server` runs Python unittest with coverage.py. The combined statement and branch score must reach 90%. Build the client first when running this alone.
-- `npx playwright install --with-deps chromium webkit` prepares supported hosts for `npm run test:browser`. The tests simulate a lost acknowledgement, retry, verify bytes, check live updates and run axe accessibility checks in desktop Chromium, Android emulation and iPhone-sized WebKit.
-- `python3 scripts/check_install.py` exercises the installed command in a temporary directory using loopback, pairing, a file upload and clipboard sharing. Stop any existing background instance before running it.
-- `uv run --locked python scripts/benchmark.py --workers 4 --mib 16` measures parallel plain HTTP transfers on loopback. Use it to compare server throughput on the same machine.
+For a quicker check while editing, choose one suite.
 
-## Publishing a release
+**Client** — Vitest uses jsdom and requires 90% coverage for statements, branches, functions and lines. Open `coverage/index.html` for details.
 
-Push a version tag such as `v0.1.0` on the commit you want to release. Use the version in `pyproject.toml`. The workflow accepts tags of the form `vMAJOR.MINOR.PATCH` with numeric components.
+```sh
+npm run test:client
+```
 
-The Python 3.14 jobs upload the tested executable and installer for each platform. The Linux job also verifies the tag against the project version and tests the packages on Ubuntu, Debian and Fedora. Once all six jobs pass, GitHub Actions publishes `MyDrop-Linux.zip`, `MyDrop-Windows.zip`, `MyDrop-macOS.zip`, `mydrop.deb`, `mydrop.rpm` and `checksums.txt` with generated release notes. Branch pushes and pull requests run checks only.
+**Server** — Python unittest uses temporary folders and local sockets. The combined statement and branch coverage threshold is 90%.
+
+```sh
+npm run build
+npm run test:server
+```
+
+### Browser tests
+
+On a supported Linux host, the first command installs Playwright browsers and system dependencies. It may ask for administrator privileges. CI runs these tests on Ubuntu with Python 3.14.
+
+```sh
+npx playwright install --with-deps chromium webkit
+npm run test:browser
+```
+
+The tests cover upload retries after a lost response, file contents, live updates, text sharing and accessibility. They use desktop Chromium, Android emulation and an iPhone-sized WebKit browser.
+
+### Installation check
+
+With the installed MyDrop command on your `PATH`, stop any background session first. This check runs outside the checkout and exercises pairing, file transfers, clipboard sharing and shutdown.
+
+```sh
+uv run --locked python scripts/check_install.py
+```
+
+### Optional transfer benchmark
+
+This measures plain HTTP transfers on the same computer. Use it to compare changes locally. This test bypasses Wi-Fi.
+
+```sh
+uv run --locked python scripts/benchmark.py --workers 4 --mib 16
+```
+
+## Build packages
+
+**Python wheel** — Rebuild the browser client before packaging.
+
+```sh
+npm run build
+uv build --wheel
+```
+
+**Standalone executable** — Run on the target operating system. PyInstaller puts the executable and installer in `release/`.
+
+```sh
+npm run bundle
+```
+
+**Linux packages** — On x86-64 Linux, this builds the standalone executable using uv-managed Python 3.14, then produces `release/mydrop.deb` and `release/mydrop.rpm`. The packaging script downloads nFPM with curl and checks its SHA-256 digest before use.
+
+```sh
+npm run package:linux
+```
+
+Test the packages in disposable containers with **Docker**.
+
+```sh
+bash scripts/check_linux_packages.sh
+```
+
+Or use **Podman**.
+
+```sh
+CONTAINER_ENGINE=podman bash scripts/check_linux_packages.sh
+```
+
+## How releases work
+
+The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on branch pushes and pull requests. Pushing a numeric version tag in the form `vMAJOR.MINOR.PATCH` also triggers publication. The Linux packaging step checks that the tag matches [the project version](../pyproject.toml).
+
+After all six jobs pass, the workflow publishes the three platform ZIPs, the DEB and RPM packages, and `checksums.txt` with automatically generated notes. The [v0.1.0 release notes draft](releases/v0.1.0.md) is separate from that workflow.
