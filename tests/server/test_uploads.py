@@ -186,6 +186,19 @@ class UploadTests(ServerCase):
                 self.assertFalse(list(self.folder.glob("*.tmp")))
         self.assertEqual((self.folder / "movie").read_bytes(), b"abcdef")
 
+    def test_cancel_racing_publication_preserves_receipt(self):
+        from mydrop.storage import commit_upload
+
+        def publish(*args):
+            saved = commit_upload(*args)
+            self.assertFalse(self.server.transfers.discard("a" * 32))
+            return saved
+
+        with patch("mydrop.http.uploads.commit_upload", publish):
+            self.assertEqual(self.send_part(0, b"abcdef"), 201)
+        self.assertEqual(self.send_part(0, b"abcdef"), 201)
+        self.assertEqual([p.read_bytes() for p in self.contents()], [b"abcdef"])
+
     def test_committed_upload_retains_receipt_when_cleanup_fails(self):
         store = self.server.transfers
         with patch("pathlib.Path.unlink", side_effect=PermissionError):
