@@ -95,6 +95,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           pattern: MyDrop-*
@@ -107,5 +110,8 @@ jobs:
         run: |
           archives=(MyDrop-Linux.zip MyDrop-Windows.zip MyDrop-macOS.zip mydrop.deb mydrop.rpm)
           sha256sum "${archives[@]}" > checksums.txt
+          sha256sum --check checksums.txt
+          notes="../docs/releases/$GITHUB_REF_NAME.md"
+          test -s "$notes"
           gh release create "$GITHUB_REF_NAME" "${archives[@]}" checksums.txt \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes"
