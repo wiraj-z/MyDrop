@@ -6,7 +6,10 @@ import zipfile
 from dataclasses import replace
 from http.client import HTTPConnection
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
+
+from mydrop.http.downloads import identity
 
 from .support import ServerCase
 
@@ -152,6 +155,30 @@ class FileTests(ServerCase):
         with patch("mydrop.http.downloads.safe_path", side_effect=[path, None]):
             self.assertEqual(self.request("GET", url)[0], 409)
         self.assertEqual(self.request("GET", url)[0], 200)
+
+    def test_windows_archive_identity_uses_consistent_timestamps(self):
+        attrs = {"st_dev": 1, "st_ino": 2, "st_size": 3, "st_mtime_ns": 4, "st_birthtime_ns": 5}
+        listed = SimpleNamespace(**attrs, st_ctime_ns=5)
+        opened = SimpleNamespace(**attrs, st_ctime_ns=6)
+        with patch("mydrop.http.downloads.sys", platform="win32"):
+            self.assertEqual(identity(listed), identity(opened))
+            opened.st_birthtime_ns += 1
+            self.assertNotEqual(identity(listed), identity(opened))
+
+    def test_zip_rejects_descriptor_change_during_copy(self):
+        path = self.folder / "file"
+        path.write_bytes(b"data")
+        before = path.stat()
+        after = SimpleNamespace(
+            st_dev=before.st_dev,
+            st_ino=before.st_ino,
+            st_size=before.st_size,
+            st_mtime_ns=before.st_mtime_ns,
+            st_birthtime_ns=getattr(before, "st_birthtime_ns", None),
+            st_ctime_ns=before.st_ctime_ns + 1,
+        )
+        with patch("os.fstat", side_effect=[before, after]):
+            self.assertEqual(self.request("GET", "_app/all.zip")[0], 409)
 
     def test_archive_checks_space_changes_and_busy_state(self):
         path = self.folder / "sample"

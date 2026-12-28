@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import tempfile
 import zipfile
 from contextlib import suppress
@@ -46,7 +47,9 @@ def byte_range(header, size):
 
 
 def identity(info):
-    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+    # Windows stat reports creation time as ctime, but fstat can report change time.
+    stamp = info.st_birthtime_ns if sys.platform == "win32" else info.st_ctime_ns
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, stamp
 
 
 def fingerprint(entries):
@@ -120,7 +123,8 @@ def prepare_archive(settings, query, output, temporary):
             if safe_path(settings, name) != path or not path.is_file(follow_symlinks=False):
                 raise ArchiveChanged
             with path.open("rb") as src:
-                if identity(os.fstat(src.fileno())) != identity(info):
+                before = os.fstat(src.fileno())
+                if identity(before) != identity(info):
                     raise ArchiveChanged
                 member = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
                 with archive.open(member, "w") as dst:
@@ -131,7 +135,8 @@ def prepare_archive(settings, query, output, temporary):
                             raise ArchiveChanged
                         dst.write(block)
                         remaining -= len(block)
-                if identity(os.fstat(src.fileno())) != identity(info):
+                after = os.fstat(src.fileno())
+                if identity(after) != identity(before) or after.st_ctime_ns != before.st_ctime_ns:
                     raise ArchiveChanged
     output.flush()
     with zipfile.ZipFile(output) as completed:
