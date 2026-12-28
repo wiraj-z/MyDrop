@@ -70,6 +70,17 @@ def collect(binary):
     yield f"MyDrop {locked['mydrop']} for {sys.platform} {platform.machine()}"
     yield text(ROOT / "LICENSE")
     yield f"@noble/hashes {noble['version']} — {noble['resolved']}\n{text(js)}"
+    if sys.platform.startswith("linux"):
+        for item in native:
+            if not item.startswith(
+                ("PIL/", "pillow.libs/", "watchfiles/", "lib-dynload/")
+            ) and item not in {
+                "libpython3.14.so.1.0",
+                "libgcc_s.so.1",
+                "libstdc++.so.6",
+                "libz.so.1",
+            }:
+                raise ValueError(f"Review native dependency: {item}")
     yield "Bundled native files\n" + "\n".join(native)
     yield "CPython " + version + " — https://www.python.org/"
     yield text(MATERIALS / "python-runtime.txt")

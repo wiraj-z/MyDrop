@@ -1,5 +1,6 @@
 """Exercise an installed MyDrop command outside its source directory."""
 
+import io
 import json
 import os
 import re
@@ -7,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zipfile
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import urlencode
@@ -78,6 +80,11 @@ def verify(executable):
             read("sample.txt", data=b"Hello", method="PUT")
             assert (root / "inbox/sample.txt").read_bytes() == b"Hello"
             assert read("sample.txt") == b"Hello"
+            (root / "inbox/second.txt").write_bytes(b"Second")
+            with zipfile.ZipFile(io.BytesIO(read("_app/all.zip"))) as archive:
+                assert sorted(archive.namelist()) == ["sample.txt", "second.txt"]
+                assert archive.read("sample.txt") == b"Hello"
+                assert archive.read("second.txt") == b"Second"
             read(
                 "_app/clipboard",
                 data="Hello 📝".encode(),
