@@ -27,19 +27,19 @@ Run MyDrop on your computer and scan the QR code with your phone. Your browser o
 
 ## What you can do
 
-- **Send files either way.** Drop files onto the page or choose them on your phone. Retry an interrupted upload while the tab and session stay open.
+- **Send files either way.** Drop files onto the page or choose them on your phone. Retry in the same tab and session before partial uploads expire.
 - **Find what you need.** Search and sort files, preview photos and videos, or download the whole collection as a ZIP.
 - **Share text.** Send a link or a short note and copy it on another device.
 - **Choose who can join.** Require a one-time code, allow only uploads or downloads, or enable HTTPS with your own certificate.
 
 ## Install
 
-[MyDrop v0.1.0](https://github.com/wiraj-z/MyDrop/releases/tag/v0.1.0) is the first public release. Install it on the **computer**. The downloads below include Python. You'll also need a browser on the other device and a trusted local network that lets the devices reach each other.
+Use the [latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). This checkout describes the v0.1.1 candidate. If you use v0.1.0, download files individually and verify them. Its ZIP download can omit files. Install it on the **computer**. The downloads below include Python. You'll also need a browser on the other device and a trusted local network that lets the devices reach each other.
 
 | Computer | Download | Instructions |
 | --- | --- | --- |
-| Windows | [MyDrop-Windows.zip][windows] | [PowerShell](docs/getting-started.md#windows) |
-| macOS | [MyDrop-macOS.zip][macos] | [Terminal](docs/getting-started.md#macos) |
+| Windows x64 | [MyDrop-Windows.zip][windows] | [PowerShell](docs/getting-started.md#windows) |
+| macOS Apple silicon (arm64) | [MyDrop-macOS.zip][macos] | [Terminal](docs/getting-started.md#macos) |
 | Ubuntu 24.04 or Debian 13 | [mydrop.deb][deb] | [APT](docs/getting-started.md#ubuntu-or-debian) |
 | Fedora 44 | [mydrop.rpm][rpm] | [DNF](docs/getting-started.md#fedora) |
 | Standalone Linux | [MyDrop-Linux.zip][linux] | [Shell installer](docs/getting-started.md#standalone-linux) |
@@ -64,7 +64,7 @@ mydrop --approve
 Press **Ctrl+C** in the terminal to stop sharing. Completed files stay on your computer.
 
 > [!IMPORTANT]
-> Keep the QR code and link private. By default, anyone with the link can upload and download files. Approval controls who can join. HTTP traffic is still unencrypted unless you [set up HTTPS](docs/configuration.md#https).
+> Keep the reusable QR code and link private. Each approval code works for one attempt. Approved browsers keep access through a session cookie. By default, anyone with the link can upload and download files. Approval controls who can join. HTTP traffic is still unencrypted unless you [set up HTTPS](docs/configuration.md#https).
 
 ## Documentation
 
@@ -83,8 +83,8 @@ Please [report security issues privately](SECURITY.md).
 
 MyDrop is available under the [MIT License](LICENSE). Bundled dependencies have their own licenses.
 
-[windows]: https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/MyDrop-Windows.zip
-[macos]: https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/MyDrop-macOS.zip
-[deb]: https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/mydrop.deb
-[rpm]: https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/mydrop.rpm
-[linux]: https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/MyDrop-Linux.zip
+[windows]: https://github.com/wiraj-z/MyDrop/releases/latest/download/MyDrop-Windows.zip
+[macos]: https://github.com/wiraj-z/MyDrop/releases/latest/download/MyDrop-macOS.zip
+[deb]: https://github.com/wiraj-z/MyDrop/releases/latest/download/mydrop.deb
+[rpm]: https://github.com/wiraj-z/MyDrop/releases/latest/download/mydrop.rpm
+[linux]: https://github.com/wiraj-z/MyDrop/releases/latest/download/MyDrop-Linux.zip

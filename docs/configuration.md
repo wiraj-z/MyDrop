@@ -113,3 +113,9 @@ Tray controls require a foreground session. If your settings enable the tray, tu
 ```sh
 mydrop start --background --no-tray --approve
 ```
+
+## Session access
+
+Automatic selection uses one IPv4 address chosen by the operating system. Verify it before sharing, especially with VPNs. Use `--host 127.0.0.1` for local tests. Binding to `0.0.0.0` listens on every IPv4 interface even though the QR code advertises one address.
+
+The link remains reusable until expiry or shutdown. With `--approve`, each code is tied to one browser request and one attempt. The cookie is scoped to the session path, HttpOnly and SameSite Strict. HTTPS adds Secure. Approval alone leaves HTTP traffic readable on the network.

@@ -2,15 +2,15 @@
 
 Install MyDrop on the computer that will hold the shared files. The other device only needs a browser. Connect both devices to the same trusted local network.
 
-Choose **one** method below. Download the matching file from [the v0.1.0 release](https://github.com/wiraj-z/MyDrop/releases/tag/v0.1.0). The packages and ZIPs include Python.
+Choose **one** method below. Download the matching file from [the latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). The packages and ZIPs include Python.
 
 [Windows](#windows) · [macOS](#macos) · [Ubuntu or Debian](#ubuntu-or-debian) · [Fedora](#fedora) · [Standalone Linux](#standalone-linux) · [From source](#from-source)
 
-Keep the standalone executable with its accompanying MyDrop-NOTICES.txt file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/doc/mydrop/.
+Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python. Check the release version first. The following notice instructions apply to v0.1.1. Keep the standalone executable with its accompanying `MyDrop-NOTICES.txt` file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/doc/mydrop/.
 
 ## Verify a download
 
-Before installing, open a terminal in the download folder. Compare the SHA-256 value for your file with the matching line in [checksums.txt](https://github.com/wiraj-z/MyDrop/releases/download/v0.1.0/checksums.txt). Letter case doesn't matter. If the values differ, discard the file and download it again.
+Before installing, open a terminal in the download folder. Compare the SHA-256 value for your file with the matching line in [checksums.txt](https://github.com/wiraj-z/MyDrop/releases/latest/download/checksums.txt). Letter case doesn't matter. If the values differ, discard the file and download it again.
 
 On **Windows**, use PowerShell.
 
@@ -92,11 +92,9 @@ chmod +x MyDrop
 
 ## From source
 
-Use Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built in the release checkout.
+Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built in the release checkout.
 
 ```sh
-git clone --branch v0.1.0 --depth 1 https://github.com/wiraj-z/MyDrop.git
-cd MyDrop
 uv tool install .
 ```
 
