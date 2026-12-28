@@ -119,6 +119,9 @@ def receive_part(request: Handler, path: Path, size: int, uid: str) -> None:
         if not transfer.saved and transfer.offset == total:
             path.parent.mkdir(parents=True, exist_ok=True)
             transfer.saved = commit_upload(path.parent, transfer.path, path.name)
+            # A discard can arrive while the filesystem publishes the file.
+            # Once publication wins, the receipt must remain replayable.
+            transfer.cancelled = False
             request.server.transfers.cleanup(transfer.path)
             request.server.received(transfer.saved)
         request.send_response(201 if transfer.saved else 204)
