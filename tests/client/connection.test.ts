@@ -95,3 +95,37 @@ test("live changes request fresh data and a broken stream falls back to a timer"
   await vi.advanceTimersByTimeAsync(1000);
   expect(fetchList).toHaveBeenCalledTimes(2);
 });
+
+test("expiry ignores late stream events, pending JSON and stale modal links", async () => {
+  const stream = { onmessage: vi.fn(), onerror: vi.fn(), close: vi.fn() };
+  vi.stubGlobal(
+    "EventSource",
+    class {
+      constructor() {
+        return stream;
+      }
+    },
+  );
+  fetchList.mockResolvedValueOnce(listing([sample], null, 1));
+  element("#refresh").click();
+  await settle();
+  const dialog = element<HTMLDialogElement>("#preview");
+  dialog.open = true;
+  dialog.close = vi.fn();
+  const slow = Promise.withResolvers<unknown>();
+  const result = listing();
+  result.json = () => slow.promise;
+  fetchList
+    .mockResolvedValueOnce(result)
+    .mockResolvedValueOnce(new Response(null, { status: 410 }));
+  stream.onmessage({ data: "1" });
+  await settle();
+  element("#refresh").click();
+  await settle();
+  slow.resolve({ files: [] });
+  stream.onerror();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(dialog.close).toHaveBeenCalledOnce();
+  expect(element("#archive").hasAttribute("href")).toBe(false);
+  expect(element("#connection").textContent).toBe("Expired");
+});
