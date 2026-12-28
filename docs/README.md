@@ -10,6 +10,7 @@ New to [MyDrop](../README.md)? Start with [installation and your first transfer]
 | Understand how files move between devices | [Architecture](architecture.md) |
 | Build and test a change | [Development](development.md) |
 | Submit a fix or suggest an improvement | [Contributing](../CONTRIBUTING.md) |
+| Review the maintenance candidate | [v0.1.1 draft notes](releases/v0.1.1.md) |
 | See what's in a release | [Changelog](../CHANGELOG.md) |
 
 [Report a security issue privately](../SECURITY.md) · [Community guidelines](../CODE_OF_CONDUCT.md)

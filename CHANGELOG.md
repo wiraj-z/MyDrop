@@ -4,6 +4,16 @@ Notable changes to MyDrop are recorded here using [Keep a Changelog](https://kee
 
 ## [Unreleased]
 
+### 0.1.1 candidate
+
+- Validate the requested ZIP contents before sending a download. Report changed files, read failures and low temporary space.
+- Drain active requests before reporting shutdown. Reclaim abandoned partial uploads, bound retry records and avoid exposing temporary empty destinations.
+- Distinguish an unconfirmed save from a rejected transfer. Stop stale controls after expiry while preserving local text drafts.
+- Explain network exposure at startup and handle configuration and control errors consistently.
+- Generate third-party notices for standalone builds and check the installer, architecture and package contents.
+
+See the [draft release notes](docs/releases/v0.1.1.md).
+
 ## [0.1.0] - 2026-12-27
 
 First public release.

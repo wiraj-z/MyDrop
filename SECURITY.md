@@ -18,3 +18,7 @@ Remove real session links, QR codes, pairing codes, cookies, private keys, local
 Use a dedicated folder on a trusted network. By default, anyone with the session link can upload and download files and read or replace shared text. If a link leaks, stop the session and start a new one.
 
 [Browser approval and sharing modes](docs/usage.md#choose-what-visitors-can-do) limit access. To encrypt traffic, [configure HTTPS](docs/configuration.md#https). Keep certificates and private keys outside the shared folder.
+
+Treat the session URL as a reusable credential. A matching approval request consumes its code on the first attempt. Approved browsers use a session cookie. Stop sharing to invalidate access. Keep links and codes out of screenshots, logs and browser history where possible.
+
+Restrict access with your firewall and bind to the intended adapter. Avoid public Wi-Fi, port forwarding and wildcard binds. Connection limits do not enforce a per-device attempt rate or a Host or Origin allowlist. Use an owner-controlled directory and treat received files as untrusted.

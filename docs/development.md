@@ -122,7 +122,7 @@ npm run build
 uv build --wheel
 ```
 
-**Standalone executable** — Run on the target operating system. PyInstaller puts the executable and installer in `release/`.
+**Standalone executable** — Run on the target operating system. PyInstaller builds the executable with managed CPython 3.14.7 build 20260901. The staging script adds the installer and generated notices to `release/`. Review the [license inventory](../packaging/licenses/README.md) before distributing a build.
 
 ```sh
 npm run bundle
@@ -150,4 +150,4 @@ CONTAINER_ENGINE=podman bash scripts/check_linux_packages.sh
 
 The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on branch pushes and pull requests. Pushing a numeric version tag in the form `vMAJOR.MINOR.PATCH` also triggers publication. The Linux packaging step checks that the tag matches [the project version](../pyproject.toml).
 
-After all six jobs pass, the workflow publishes the three platform ZIPs, the DEB and RPM packages, and `checksums.txt` with automatically generated notes. The [v0.1.0 release notes draft](releases/v0.1.0.md) is separate from that workflow.
+After all six jobs pass, the workflow publishes the three platform ZIPs, the DEB and RPM packages, and `checksums.txt` using the matching `docs/releases/vMAJOR.MINOR.PATCH.md` file. Review the [candidate notes](releases/v0.1.1.md) and clear every release gate before creating a tag. A missing or empty notes file stops publication.

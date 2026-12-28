@@ -46,15 +46,19 @@ By default, visitors see only files directly inside the shared folder. To includ
 mydrop --approve --folder "./Photos" --folders
 ```
 
-Use a dedicated folder. MyDrop skips names beginning with a dot and symbolic links. Review the rest of the folder before giving anyone access.
+Use a dedicated folder under your control. Avoid folders modified by other users, sync tools or mount changes during sharing. MyDrop skips names beginning with a dot and symbolic links. Review the rest of the folder before giving anyone access.
 
 ## Send and find files
 
 - **Upload** with **Choose files** or drag files onto the page. If `photo.jpg` already exists, MyDrop keeps it and saves the new copy as `photo (1).jpg` if that name is free.
-- **Retry** an interrupted upload from the same tab while the session is still active. MyDrop keeps the parts it has already checked. Reloading the page loses the retry button.
+- **Retry** an interrupted upload from the same tab while the session is still active. The receiver clears idle partial uploads after 30 minutes, even with session expiry disabled. Cleanup normally runs within another 30 seconds. Closing or reloading the tab loses the retry button. A new selection starts a new upload.
 - **Find a file** by typing part of its name or path into **Search files**. Sort by **Newest**, **Name** or **Largest**. Choose **Refresh shared files** if the list looks out of date.
 - **Preview** JPEG, PNG, WebP, GIF, MP4 or WebM files when your browser can display them. Tap the filename to download the file.
 - **Download all (ZIP)** includes every visible file in the share, even when a search has narrowed the list. MyDrop prepares one ZIP per session at a time in system temporary storage outside the share. Allow room for the complete archive. If files change or become unreadable, check the error in the new tab, refresh the list and retry. Keep originals until you verify the download.
+
+If the browser shows **Save unconfirmed**, choose **Retry** in the same tab to ask for confirmation with the same upload ID. **Cancel** requests cleanup of unfinished data. A save already underway may finish. Neither **Cancel** nor **Dismiss** deletes a saved file. Check the receiver before starting over.
+
+The server keeps up to 65,536 browser upload records per session, including receipts for saved files. A full registry refuses new IDs. Let active work finish and start a fresh session. Use storage supporting hard links or atomic rename without replacement. If neither works, move the share to a supported local filesystem.
 
 ## Send a link or note
 
@@ -96,13 +100,13 @@ Check running and expired sessions.
 mydrop status
 ```
 
-Stop sharing when you're done. MyDrop lets active requests finish.
+Stop sharing when you're done. MyDrop lets accepted requests finish. If stopping takes more than five seconds, check `mydrop status` and wait for the session to disappear before moving files or restarting.
 
 ```sh
 mydrop stop
 ```
 
-The link expires after 30 minutes of inactivity by default. Stop an expired session and start a new one for a fresh link. See [session state](configuration.md#session-state) for managing multiple sessions.
+The link expires after 30 minutes of inactivity by default. The browser disables new transfers once it receives an expiry response. Stop an expired session and start a new one for a fresh link. See [session state](configuration.md#session-state) for managing multiple sessions.
 
 ## Use the desktop tray
 
