@@ -113,6 +113,12 @@ def collect(binary):
     native = sorted(Path(k).as_posix() for k, v in archive.toc.items() if v[-1] == "b")
     yield f"MyDrop {locked['mydrop']} for {sys.platform} {platform.machine()}"
     yield (
+        "Application and LGPL library sources, licenses and rebuild instructions:\n"
+        f"https://github.com/wiraj-z/MyDrop/releases/download/v{locked['mydrop']}/"
+        f"MyDrop-{locked['mydrop']}-source.zip\n"
+        "See REBUILDING.md in the extracted archive."
+    )
+    yield (
         "This application includes pystray under the GNU LGPL version 3 or later. "
         "The license covers the library and its use. See COPYING and COPYING.LGPL below.\n"
         "Source: https://github.com/moses-palmer/pystray/tree/v0.19.5"
