@@ -1,7 +1,7 @@
 import type { SharedText } from "./types";
 import { bytes, required } from "./ui";
 
-export function createClipboard(refresh: () => Promise<void>) {
+export function createClipboard(refresh: () => Promise<void>, expire: () => void) {
   const clipboard = required("#clipboard");
   const draft = required<HTMLTextAreaElement>("#clipDraft");
   const received = required<HTMLTextAreaElement>("#clipText");
@@ -19,7 +19,8 @@ export function createClipboard(refresh: () => Promise<void>) {
   }
 
   function showClipboard(next: SharedText | null): void {
-    clipboard.hidden = !next;
+    clipboard.hidden = !next && !draft.value;
+    required("#clipRefresh").hidden = !next;
     if (shared?.revision !== next?.revision) {
       received.value = next?.text ?? "";
       required("#clipReceived").hidden = !received.value;
@@ -40,6 +41,8 @@ export function createClipboard(refresh: () => Promise<void>) {
         headers: { "If-Match": '"' + shared.revision + '"' },
         body,
       });
+      if (!shared) return;
+      if (response.status === 410) return expire();
       if (response.status === 412) {
         await refresh();
         clipStatus.textContent = "Another device changed the text. Review it and try again.";

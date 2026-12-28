@@ -84,3 +84,17 @@ test("copy requires a click and selects the text when clipboard access is denied
   expect(element("#clipboard").hidden).toBe(true);
   expect(element<HTMLTextAreaElement>("#clipText").value).toBe("");
 });
+
+test("clipboard expiry preserves local drafts without sending again", async () => {
+  fetchList.mockResolvedValueOnce(clipboardListing("remote", 1));
+  element("#refresh").click();
+  await settle();
+  typeDraft("unsent");
+  fetchList.mockResolvedValueOnce(new Response(null, { status: 410 }));
+  element("#clipSend").click();
+  await settle();
+  expect(element("#connection").textContent).toBe("Expired");
+  expect(element<HTMLTextAreaElement>("#clipDraft").value).toBe("unsent");
+  expect(element<HTMLTextAreaElement>("#clipText").value).toBe("");
+  expect(element<HTMLButtonElement>("#clipSend").disabled).toBe(true);
+});

@@ -3,7 +3,11 @@ import { createJob, discard, upload, type Job } from "./transfer";
 import type { Listing } from "./types";
 import { button, bytes, required } from "./ui";
 
-export function createUploads(refresh: () => Promise<void>) {
+export function createUploads(
+  refresh: () => Promise<void>,
+  session: AbortSignal,
+  expire: () => void,
+) {
   const picker = required<HTMLInputElement>("#picker");
   const drop = required<HTMLElement>("#drop");
   const queue = required<HTMLUListElement>("#queue");
@@ -35,12 +39,14 @@ export function createUploads(refresh: () => Promise<void>) {
     row = document.createElement("li"),
     job: Job = createJob(file),
   ): void {
+    if (session.aborted) return;
     const info = document.createElement("span");
     info.className = "info";
     const name = document.createElement("b");
     name.dir = "auto";
     name.textContent = file.webkitRelativePath || file.name;
     const status = document.createElement("small");
+    status.dataset.waiting = "";
     status.textContent = "Waiting";
     const progress = document.createElement("progress");
     progress.value = 0;
@@ -53,7 +59,7 @@ export function createUploads(refresh: () => Promise<void>) {
     }
     const cancel = button("Cancel", () => {
       controller.abort();
-      discard(job);
+      if (!session.aborted) discard(job, expire);
       remove();
     });
     row.replaceChildren(info, cancel);
@@ -63,26 +69,35 @@ export function createUploads(refresh: () => Promise<void>) {
 
     waiting.push(async () => {
       if (controller.signal.aborted) return;
+      delete status.dataset.waiting;
       status.textContent = "Uploading…";
       const start = performance.now();
       const initial = job.offset;
       try {
         if (maxBytes !== null && file.size > maxBytes)
           throw new Error("Exceeds the " + bytes(maxBytes) + " limit");
-        const saved = await upload(job, chunkBytes, controller.signal, (loaded) => {
-          if (loaded === file.size) {
-            progress.value = 1;
-            status.textContent = "Waiting for save confirmation…";
-            return;
-          }
-          progress.value = loaded / file.size;
-          const speed = ((loaded - initial) * 1000) / (performance.now() - start);
-          status.textContent = Math.floor(progress.value * 100) + "%";
-          if (speed > 0 && Number.isFinite(speed)) {
-            status.textContent +=
-              " · " + bytes(speed) + "/s · " + Math.ceil((file.size - loaded) / speed) + "s left";
-          }
-        });
+        const saved = await upload(
+          job,
+          chunkBytes,
+          controller.signal,
+          session,
+          expire,
+          (loaded) => {
+            if (session.aborted) return;
+            if (loaded === file.size) {
+              progress.value = 1;
+              status.textContent = "Waiting for save confirmation…";
+              return;
+            }
+            progress.value = loaded / file.size;
+            const speed = ((loaded - initial) * 1000) / (performance.now() - start);
+            status.textContent = Math.floor(progress.value * 100) + "%";
+            if (speed > 0 && Number.isFinite(speed)) {
+              status.textContent +=
+                " · " + bytes(speed) + "/s · " + Math.ceil((file.size - loaded) / speed) + "s left";
+            }
+          },
+        );
         const entry = document.createElement("li");
         entry.textContent = saved + " · " + bytes(file.size);
         historyList.prepend(entry);
@@ -91,6 +106,10 @@ export function createUploads(refresh: () => Promise<void>) {
         void refresh();
       } catch (error) {
         if (controller.signal.aborted) return;
+        if (session.aborted) {
+          status.textContent = "Expired. Check whether the receiver saved this file.";
+          return;
+        }
         cancel.remove();
         progress.remove();
         row.classList.add("failed");
@@ -98,7 +117,7 @@ export function createUploads(refresh: () => Promise<void>) {
         row.append(
           button("Retry", () => enqueue(file, row, job)),
           button("Dismiss", () => {
-            discard(job);
+            if (!session.aborted) discard(job, expire);
             remove();
           }),
         );
@@ -125,6 +144,17 @@ export function createUploads(refresh: () => Promise<void>) {
     for (const file of event.dataTransfer?.files ?? []) enqueue(file);
   };
 
+  session.addEventListener("abort", () => {
+    waiting.length = 0;
+    picker.disabled = folder.disabled = true;
+    drop.hidden = required("#folderButton").hidden = true;
+    for (const node of queue.querySelectorAll("button,progress")) node.remove();
+    for (const status of queue.querySelectorAll("small")) {
+      status.textContent = status.hasAttribute("data-waiting")
+        ? "Expired. Not sent."
+        : "Expired. Check whether the receiver saved this file.";
+    }
+  });
   return (data: Listing) => {
     parallel = data.parallel;
     chunkBytes = data.chunkBytes;

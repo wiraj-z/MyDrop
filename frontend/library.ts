@@ -73,6 +73,14 @@ export function createLibrary() {
       render();
       lastList = snapshot;
     },
+    expire() {
+      if (dialog.open) dialog.close();
+      required("#media").replaceChildren();
+      required("#archive").removeAttribute("href");
+      entries = [];
+      files.replaceChildren();
+      library.hidden = true;
+    },
     showError() {
       lastList = undefined;
       message.hidden = false;

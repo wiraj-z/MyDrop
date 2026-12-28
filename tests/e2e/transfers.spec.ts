@@ -109,6 +109,14 @@ test("mobile-friendly sharing, interruption recovery and accessible controls", a
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();
+    await page.getByRole("button", { name: "Preview other.jpg" }).click();
+    await expect(page.locator("#preview")).toBeVisible();
+    await page.route("**/_app/files", (route) => route.fulfill({ status: 410 }));
+    await page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(page.locator("#expired")).toBeVisible();
+    await expect(page.locator("#preview")).toBeHidden();
+    await expect(page.locator("#drop")).toBeHidden();
+    await expect(page.locator("#library")).toBeHidden();
     expect(result.violations.map((v) => [v.id, v.nodes.map((n) => n.target)])).toEqual([]);
   } finally {
     if (server.exitCode === null) {

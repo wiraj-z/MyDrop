@@ -17,6 +17,10 @@
       <span id="connection" role="status">Connecting</span>
     </header>
     <main>
+      <p id="expired" role="alert" hidden>
+        Session expired. Ask the host for a new link. Check the receiving device before resending
+        unconfirmed files.
+      </p>
       <label id="drop">
         <input type="file" multiple id="picker" aria-label="Choose files to upload" />
         <svg class="cloud" viewBox="0 0 32 32" aria-hidden="true">

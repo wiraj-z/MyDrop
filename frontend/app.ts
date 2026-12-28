@@ -6,8 +6,9 @@ import { createUploads } from "./uploads";
 
 export function startApp() {
   const library = createLibrary();
-  const showClipboard = createClipboard(refresh);
-  const updateUploads = createUploads(refresh);
+  const session = new AbortController();
+  const showClipboard = createClipboard(refresh, expire);
+  const updateUploads = createUploads(refresh, session.signal, expire);
   const connection = required<HTMLElement>("#connection");
 
   let version: number;
@@ -36,12 +37,27 @@ export function startApp() {
       if (Number(event.data) !== version) void refresh();
     };
     events.onerror = () => {
+      if (session.signal.aborted) return;
       disconnect();
       timer = window.setTimeout(refresh, refreshSeconds * 1000);
     };
   }
 
+  function expire(): void {
+    if (session.signal.aborted) return;
+    session.abort();
+    pending?.abort();
+    disconnect();
+    window.clearTimeout(timer);
+    showClipboard(null);
+    library.expire();
+    required("#expired").hidden = false;
+    connection.textContent = "Expired";
+    connection.className = "offline";
+  }
+
   async function refresh(): Promise<void> {
+    if (session.signal.aborted) return;
     window.clearTimeout(timer);
     pending?.abort();
     const controller = new AbortController();
@@ -49,14 +65,7 @@ export function startApp() {
     try {
       const response = await fetch("_app/files", { signal: controller.signal });
       if (controller.signal.aborted) return;
-      if (response.status === 410) {
-        disconnect();
-        refreshSeconds = 0;
-        showClipboard(null);
-        connection.textContent = "Expired";
-        connection.className = "offline";
-        return;
-      }
+      if (response.status === 410) return expire();
       if (!response.ok) throw new Error(response.statusText);
       const data: Listing = await response.json();
       if (controller.signal.aborted) return;

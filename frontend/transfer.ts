@@ -11,10 +11,12 @@ export function createJob(file: File): Job {
   return { file, id: bytesToHex(crypto.getRandomValues(new Uint8Array(16))), offset: 0 };
 }
 
-export function discard(job: Job): void {
-  void fetch("_app/partial", { method: "DELETE", headers: { "Upload-Id": job.id } }).catch(
-    () => {},
-  );
+export function discard(job: Job, expire: () => void): void {
+  void fetch("_app/partial", { method: "DELETE", headers: { "Upload-Id": job.id } })
+    .then((response) => {
+      if (response.status === 410) expire();
+    })
+    .catch(() => {});
 }
 
 const errors: Record<number, string> = {
@@ -33,6 +35,8 @@ export async function upload(
   job: Job,
   chunkBytes: number,
   signal: AbortSignal,
+  session: AbortSignal,
+  expire: () => void,
   progress: (loaded: number) => void,
 ): Promise<string> {
   const { file, id } = job;
@@ -42,9 +46,11 @@ export async function upload(
   const path = encodeURIComponent(file.webkitRelativePath || file.name);
   for (;;) {
     signal.throwIfAborted();
+    session.throwIfAborted();
     const part = file.size <= chunkBytes ? file : file.slice(job.offset, job.offset + chunkBytes);
     const digest = bytesToHex(sha256(new Uint8Array(await part.arrayBuffer())));
     signal.throwIfAborted();
+    session.throwIfAborted();
     const final = job.offset + part.size === file.size;
     const response = await new Promise<XMLHttpRequest>((resolve, reject) => {
       const request = new XMLHttpRequest();
@@ -68,6 +74,7 @@ export async function upload(
       request.onabort = () => reject(signal.reason);
       request.send(part);
     });
+    if (response.status === 410) expire();
     if (response.status === 201) {
       const location = response.getResponseHeader("Location");
       if (final && location && response.getResponseHeader("Upload-Offset") === String(file.size)) {
