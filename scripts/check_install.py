@@ -1,5 +1,6 @@
 """Exercise an installed MyDrop command outside its source directory."""
 
+import hashlib
 import io
 import json
 import os
@@ -8,10 +9,11 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import zipfile
 from http.cookiejar import CookieJar
 from pathlib import Path
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from urllib.request import HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
 
@@ -23,6 +25,8 @@ def running(status, pid):
 
 
 def verify(executable):
+    if not __debug__:
+        raise RuntimeError("Installation checks require Python assertions")
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         env = dict(
@@ -52,13 +56,18 @@ def verify(executable):
                 raise RuntimeError(result.stderr)
             return result.stdout
 
-        print(run("--version").strip())
+        project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+        version = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+        assert run("--version").strip() == f"mydrop {version}"
+        assert "--approve" in run("--help")
+        print(f"Verified mydrop {version} and CLI help.")
         output = run(
             "start",
             "--background",
             "--host",
             "127.0.0.1",
             "--approve",
+            "--folders",
             "--folder",
             "inbox",
             "--port",
@@ -88,10 +97,55 @@ def verify(executable):
             assert (root / "inbox/sample.txt").read_bytes() == b"Hello"
             assert read("sample.txt") == b"Hello"
             (root / "inbox/second.txt").write_bytes(b"Second")
+            # Verify listing and archive visibility on the native filesystem.
+            private = root / "inbox/.private"
+            private.write_bytes(b"hidden")
+            (elsewhere / "outside.txt").write_bytes(b"outside")
+            link = root / "inbox/alias"
+            if os.name == "nt":
+                hidden = root / "inbox/hidden.txt"
+                hidden.write_bytes(b"hidden")
+                subprocess.run(["attrib", "+H", hidden], check=True, timeout=10)
+                subprocess.run(
+                    ["cmd", "/d", "/c", "mklink", "/J", "inbox\\alias", "another directory"],
+                    cwd=root,
+                    check=True,
+                    capture_output=True,
+                    timeout=10,
+                )
+                assert link.is_junction()
+            else:
+                link.symlink_to(elsewhere, target_is_directory=True)
+                assert link.is_symlink()
+            assert len(json.loads(read("_app/files"))["files"]) == 2
             with zipfile.ZipFile(io.BytesIO(read("_app/all.zip"))) as archive:
                 assert sorted(archive.namelist()) == ["sample.txt", "second.txt"]
                 assert archive.read("sample.txt") == b"Hello"
                 assert archive.read("second.txt") == b"Second"
+            # Exercise a real chunk receipt, replay and collision on the installed OS.
+            name = "資料 #1.bin"
+            data = bytes(range(256)) * 4096
+            digest = hashlib.sha256(data).hexdigest()
+            headers = {
+                "Upload-Id": os.urandom(16).hex(),
+                "Upload-Length": str(len(data)),
+                "Upload-Offset": "0",
+                "Upload-SHA256": digest,
+            }
+            for _ in range(2):
+                req = Request(url + quote(name), method="PUT", data=data, headers=headers)
+                with browser.open(req, timeout=15) as response:
+                    assert response.status == 201
+                    assert response.headers["Upload-Offset"] == str(len(data))
+                    assert response.headers["Location"] == quote(name)
+            assert hashlib.sha256(read(quote(name))).hexdigest() == digest
+            assert (root / "inbox" / name).read_bytes() == data
+            read(quote(name), data=b"", method="PUT")
+            assert read(quote("資料 #1 (1).bin")) == b""
+            assert read(quote(name)) == data
+            assert len(json.loads(read("_app/files"))["files"]) == 4
+            assert (elsewhere / "outside.txt").read_bytes() == b"outside"
+            print(f"Verified Unicode upload, replay, empty collision and download SHA-256 {digest}")
             read(
                 "_app/clipboard",
                 data="Hello 📝".encode(),
@@ -101,6 +155,7 @@ def verify(executable):
             assert json.loads(read("_app/files"))["clipboard"]["text"] == "Hello 📝"
         finally:
             run("stop", *target, cwd=elsewhere)
+        assert not list((root / "inbox").glob(".upload-*"))
         assert run("status", *target).strip() == "No running MyDrop session."
         print("Verified background launch, pairing, bundled assets, transfers and shutdown.")
 
