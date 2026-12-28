@@ -10,7 +10,7 @@ Notable changes to MyDrop are recorded here using [Keep a Changelog](https://kee
 - Drain active requests before reporting shutdown. Reclaim abandoned partial uploads, bound retry records and avoid exposing temporary empty destinations.
 - Distinguish an unconfirmed save from a rejected transfer. Stop stale controls after expiry while preserving local text drafts.
 - Explain network exposure at startup and handle configuration and control errors consistently.
-- Generate third-party notices for standalone builds and check the installer, architecture and package contents.
+- Generate third-party notices for standalone builds, including LGPL contributor credits and image library acknowledgments. Check the native ZIP checksum, installer, architecture and package contents.
 
 See the [draft release notes](docs/releases/v0.1.1.md).
 
