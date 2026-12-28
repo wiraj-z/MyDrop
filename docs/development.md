@@ -146,6 +146,18 @@ Or use **Podman**.
 CONTAINER_ENGINE=podman bash scripts/check_linux_packages.sh
 ```
 
+### Verify a native installer
+
+Use a disposable native runner. Build the wheel and run `uv run --locked python scripts/check_wheel.py`. After bundling, run the same ZIP packaging step as CI.
+
+```sh
+uv run --locked --managed-python --python 3.14.7 --group bundle --extra desktop python scripts/package_zip.py
+```
+
+The command compares the executable inventory and notices, checks the architecture and ZIP entries, and prints a SHA-256 digest. Pass the archive filename and the build step's digest as the two arguments to `uv run --locked python scripts/check_standalone.py`. The check uses a temporary install directory. The Windows installer also edits the user Path, which the test restores in a finally block. Use only a disposable Windows runner for this test.
+
+The test exercises a new approved loopback session, symlink or junction filtering, content hashes and manual removal. It cannot validate OS trust dialogs or physical devices. Save the runner logs for the [release checklist](../audit/v0.1.1-release-gates.md).
+
 ## How releases work
 
 The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on branch pushes and pull requests. Pushing a numeric version tag in the form `vMAJOR.MINOR.PATCH` also triggers publication. The Linux packaging step checks that the tag matches [the project version](../pyproject.toml).
