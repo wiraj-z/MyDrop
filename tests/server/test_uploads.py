@@ -152,7 +152,7 @@ class UploadTests(ServerCase):
 
     def test_busy_discard_and_expiry(self):
         import threading
-        from concurrent.futures import ThreadPoolExecutor
+        from concurrent.futures import Future, ThreadPoolExecutor
 
         from mydrop.storage import receive_chunk
 
@@ -161,16 +161,16 @@ class UploadTests(ServerCase):
             (False, b"abc", 204),
             (False, b"abcdef", 201),
         ]:
-            entered, resume = threading.Event(), threading.Event()
+            entered, resume = Future(), threading.Event()
 
             def blocked(*args, entered=entered, resume=resume):
-                entered.set()
+                entered.set_result(threading.current_thread())
                 resume.wait(5)
                 return receive_chunk(*args)
 
             with patch("mydrop.http.uploads.receive_chunk", blocked), ThreadPoolExecutor(1) as pool:
                 response = pool.submit(self.send_part, 0, data)
-                self.assertTrue(entered.wait(2))
+                worker = entered.result(timeout=2)
                 store = self.server.transfers
                 if cancel:
                     self.assertEqual(
@@ -183,6 +183,9 @@ class UploadTests(ServerCase):
                 self.assertTrue(store.items["a" * 32].path.exists())
                 resume.set()
                 self.assertEqual(response.result(), expected)
+                # The client can receive headers before Transfers.use finishes cleanup.
+                worker.join(timeout=2)
+                self.assertFalse(worker.is_alive())
                 self.assertEqual(self.server._reserved, 0)
                 self.assertFalse(list(self.folder.glob("*.tmp")))
         self.assertEqual((self.folder / "movie").read_bytes(), b"abcdef")
