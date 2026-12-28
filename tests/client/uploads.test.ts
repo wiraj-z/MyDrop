@@ -194,3 +194,67 @@ test.each([null, "bad%", "wrong-offset"])("never confirms an invalid receipt %s"
   await settle();
   expect(element("#history").childElementCount).toBe(1);
 });
+
+test("an expired upload stops retries, queued work and future drops", async () => {
+  select(new File(["a"], "old"), new File(["b"], "busy"), new File(["c"], "queued"));
+  await settle();
+  Upload.requests[0]!.finish(503);
+  await settle();
+  const retry = element(".failed button");
+  Upload.requests[1]!.finish(410);
+  await settle();
+  expect(element("#queue").querySelector("button")).toBeNull();
+  expect(element("#queue").textContent).toContain("Not sent");
+  expect(element("#drop").hidden).toBe(true);
+  expect(element("#expired").hidden).toBe(false);
+  retry.click();
+  drop([new File([], "empty")]);
+  await settle();
+  expect(Upload.requests).toHaveLength(2);
+});
+
+test("an accepted save can finish after listing expiry", async () => {
+  select(new File(["a"], "active"));
+  await settle();
+  fetchList.mockResolvedValueOnce(new Response(null, { status: 410 }));
+  element("#refresh").click();
+  await settle();
+  fetchList.mockClear();
+  Upload.requests[0]!.finish(201);
+  window.dispatchEvent(new Event("online"));
+  element("#refresh").click();
+  await vi.advanceTimersByTimeAsync(10000);
+  expect(fetchList).not.toHaveBeenCalled();
+  expect(element("#history").textContent).toContain("active");
+});
+
+test("stops at the current chunk when a cancellation confirms expiry", async () => {
+  select(new File(["x".repeat(1025)], "long"), new File([], "second"));
+  await settle();
+  const active = Upload.requests[0]!;
+  active.upload.onload();
+  fetchList.mockResolvedValueOnce(new Response(null, { status: 410 }));
+  element("#queue li:last-child button").click();
+  await settle();
+  active.upload.onprogress(
+    new ProgressEvent("progress", { lengthComputable: true, total: 1024, loaded: 1024 }),
+  );
+  active.getResponseHeader.mockReturnValue("1024");
+  active.finish(204);
+  await settle();
+  expect(Upload.requests).toHaveLength(1);
+  expect(element("#connection").textContent).toBe("Expired");
+});
+
+test("a lost intermediate reply explains receiver checks without claiming a save", async () => {
+  select(new File(["x".repeat(1025)], "long"));
+  await settle();
+  Upload.requests[0]!.finish(0);
+  await settle();
+  expect(element(".failed").textContent).toContain("request refused");
+  expect(element(".failed").textContent).not.toContain("Save unconfirmed");
+  fetchList.mockRejectedValueOnce(new Error("offline"));
+  element(".failed button:last-child").click();
+  await settle();
+  expect(element("#queue").childElementCount).toBe(0);
+});
