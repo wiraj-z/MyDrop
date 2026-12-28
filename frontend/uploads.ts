@@ -70,6 +70,11 @@ export function createUploads(refresh: () => Promise<void>) {
         if (maxBytes !== null && file.size > maxBytes)
           throw new Error("Exceeds the " + bytes(maxBytes) + " limit");
         const saved = await upload(job, chunkBytes, controller.signal, (loaded) => {
+          if (loaded === file.size) {
+            progress.value = 1;
+            status.textContent = "Waiting for save confirmation…";
+            return;
+          }
           progress.value = loaded / file.size;
           const speed = ((loaded - initial) * 1000) / (performance.now() - start);
           status.textContent = Math.floor(progress.value * 100) + "%";

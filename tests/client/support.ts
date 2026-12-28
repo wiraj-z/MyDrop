@@ -23,11 +23,14 @@ export class Upload {
   static requests: Upload[] = [];
   open = vi.fn();
   setRequestHeader = vi.fn();
-  getResponseHeader = vi.fn();
+  getResponseHeader = vi.fn((name: string): string | null => {
+    if (name === "Location") return this.open.mock.calls[0]![1];
+    return this.setRequestHeader.mock.calls.find(([key]) => key === "Upload-Length")![1];
+  });
   onabort = () => {};
   onloadend = () => {};
   abort = () => this.onabort();
-  upload = { onprogress: (_event: ProgressEvent) => {} };
+  upload = { onload: () => {}, onprogress: (_event: ProgressEvent) => {} };
   onload = () => {};
   onerror = () => {};
   status = 0;

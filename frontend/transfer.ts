@@ -21,6 +21,7 @@ const errors: Record<number, string> = {
   403: "Permission denied",
   404: "Invalid filename or expired link",
   408: "Transfer timed out",
+  409: "Upload no longer matches. Check the receiver before starting over.",
   410: "Session expired",
   413: "File too large",
   422: "Checksum mismatch",
@@ -35,12 +36,16 @@ export async function upload(
   progress: (loaded: number) => void,
 ): Promise<string> {
   const { file, id } = job;
+  const unconfirmed = "Save unconfirmed. Retry here to check. Dismiss keeps saved files.";
+  const interrupted =
+    "Connection interrupted or request refused. Check the receiver’s limits and free space.";
   const path = encodeURIComponent(file.webkitRelativePath || file.name);
   for (;;) {
     signal.throwIfAborted();
     const part = file.size <= chunkBytes ? file : file.slice(job.offset, job.offset + chunkBytes);
     const digest = bytesToHex(sha256(new Uint8Array(await part.arrayBuffer())));
     signal.throwIfAborted();
+    const final = job.offset + part.size === file.size;
     const response = await new Promise<XMLHttpRequest>((resolve, reject) => {
       const request = new XMLHttpRequest();
       request.open("PUT", path);
@@ -51,22 +56,35 @@ export async function upload(
       request.upload.onprogress = (event) => {
         if (event.lengthComputable && event.total) progress(job.offset + event.loaded);
       };
+      request.upload.onload = () => {
+        if (final) progress(file.size);
+      };
       const abort = () => request.abort();
       signal.addEventListener("abort", abort, { once: true });
       request.onloadend = () => signal.removeEventListener("abort", abort);
       request.onload = () => resolve(request);
-      request.onerror = () => reject(new Error("Connection lost"));
+      request.onerror = () =>
+        reject(new Error(final ? unconfirmed + " " + interrupted : interrupted));
       request.onabort = () => reject(signal.reason);
       request.send(part);
     });
-    if (response.status === 201)
-      return decodeURIComponent(response.getResponseHeader("Location") || path);
+    if (response.status === 201) {
+      const location = response.getResponseHeader("Location");
+      if (final && location && response.getResponseHeader("Upload-Offset") === String(file.size)) {
+        try {
+          return decodeURIComponent(location);
+        } catch {
+          // A malformed location is not a usable receipt.
+        }
+      }
+      throw new Error(unconfirmed);
+    }
     if (response.status !== 204) {
       throw new Error(errors[response.status] ?? "Upload failed (HTTP " + response.status + ")");
     }
     const next = Number(response.getResponseHeader("Upload-Offset"));
     if (next !== job.offset + part.size || next >= file.size)
-      throw new Error("Invalid upload offset");
+      throw new Error("Invalid upload offset. " + unconfirmed);
     job.offset = next;
   }
 }

@@ -57,7 +57,9 @@ test("mobile-friendly sharing, interruption recovery and accessible controls", a
         route.request().headers()["upload-offset"] === "4"
       ) {
         interrupt = false;
-        await route.fetch();
+        // WebKit interception can omit the Blob body. Forward the known fixture bytes
+        // with the original upload ID, offset and checksum, then lose only the reply.
+        expect((await route.fetch({ postData: content.subarray(4, 8) })).status()).toBe(204);
         await route.abort();
       } else await route.continue();
     });
@@ -87,6 +89,23 @@ test("mobile-friendly sharing, interruption recovery and accessible controls", a
     expect((await stale.goto(url + archiveLink))?.status()).toBe(409);
     await expect(stale.locator("body")).toContainText("Refresh the list");
     await stale.close();
+    let loseFinal = true;
+    await page.route("**/lost.txt", async (route) => {
+      if (loseFinal && route.request().headers()["upload-offset"] === "4") {
+        loseFinal = false;
+        expect((await route.fetch({ postData: Buffer.from("done") })).status()).toBe(201);
+        await route.abort();
+      } else await route.continue();
+    });
+    await page
+      .locator("#picker")
+      .setInputFiles({ name: "lost.txt", mimeType: "text/plain", buffer: Buffer.from("all done") });
+    await expect(page.locator("#queue")).toContainText("Save unconfirmed");
+    await expect(page.locator("#history")).not.toContainText("lost.txt");
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(page.locator("#history li").filter({ hasText: "lost.txt" })).toHaveCount(1);
+    expect((await readdir(folder)).filter((name) => name.startsWith("lost"))).toEqual(["lost.txt"]);
+    expect(await readFile(join(folder, "lost.txt"), "utf8")).toBe("all done");
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();

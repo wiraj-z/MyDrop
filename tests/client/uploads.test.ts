@@ -47,7 +47,9 @@ test("drop highlights the target and enforces the advertised limit", async () =>
 });
 
 test.each([
-  [0, "Connection lost"],
+  [0, "Save unconfirmed"],
+  [503, "Receiver busy"],
+  [409, "Check the receiver"],
   [404, "expired link"],
   [408, "timed out"],
   [413, "too large"],
@@ -85,6 +87,10 @@ test("reports progress, throughput and time left only for measurable transfers",
   );
   expect(progress.value).toBe(0.5);
   expect(element("#queue small").textContent).toBe("50% · 5 B/s · 1s left");
+  request.upload.onprogress(
+    new ProgressEvent("progress", { lengthComputable: true, loaded: 10, total: 10 }),
+  );
+  expect(element("#queue small").textContent).toContain("Waiting for save confirmation");
   request.finish(201);
   await settle();
   expect(element("#transfers").hidden).toBe(true);
@@ -138,7 +144,9 @@ test("uploads chunks in parallel across files and retries at the verified offset
   const retry = Upload.requests[3]!;
   expect(retry.setRequestHeader).toHaveBeenCalledWith("Upload-Offset", "3");
   expect(retry.setRequestHeader.mock.calls[0]).toEqual(first.setRequestHeader.mock.calls[0]);
-  retry.getResponseHeader.mockReturnValue("album/photo%20(1)");
+  retry.getResponseHeader.mockImplementation((name) =>
+    name === "Location" ? "album/photo%20(1)" : "6",
+  );
   retry.finish(201);
   await settle();
   expect(element("#history").textContent).toContain("album/photo (1)");
@@ -164,4 +172,25 @@ test("rejects a stale acknowledgement", async () => {
   Upload.requests[0]!.finish(204);
   await settle();
   expect(element(".failed").textContent).toContain("Invalid upload offset");
+});
+
+test.each([null, "bad%", "wrong-offset"])("never confirms an invalid receipt %s", async (value) => {
+  select(new File([], "zero"));
+  await settle();
+  const request = Upload.requests[0]!;
+  request.upload.onload();
+  request.getResponseHeader.mockImplementation((name) =>
+    name === "Location" ? value : value === "wrong-offset" ? "1" : "0",
+  );
+  request.finish(201);
+  await settle();
+  expect(element("#history").childElementCount).toBe(0);
+  expect(element(".failed").textContent).toContain("Save unconfirmed");
+  element(".failed button").click();
+  await settle();
+  const retry = Upload.requests[1]!;
+  expect(retry.setRequestHeader.mock.calls[0]).toEqual(request.setRequestHeader.mock.calls[0]);
+  retry.finish(201);
+  await settle();
+  expect(element("#history").childElementCount).toBe(1);
 });
