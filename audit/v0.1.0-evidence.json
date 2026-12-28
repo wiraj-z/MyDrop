@@ -1,0 +1,231 @@
+{
+  "date": "2026-12-28",
+  "checkout": "d0c5316e5e2aeede9854a8aaf0adc48082813f2d",
+  "tag": "f132f921cd6f07464e422545bf55153e24f556a6",
+  "published_utc": "2026-12-27T19:43:29Z",
+  "tag_ci": {
+    "run": "https://github.com/wiraj-z/MyDrop/actions/runs/52161315166",
+    "jobs": {
+      "tests (macos-latest, 3.13)": "success",
+      "tests (macos-latest, 3.14)": "success",
+      "tests (ubuntu-latest, 3.13)": "success",
+      "tests (ubuntu-latest, 3.14)": "success",
+      "tests (windows-latest, 3.13)": "success",
+      "tests (windows-latest, 3.14)": "success",
+      "publish": "success"
+    }
+  },
+  "local_suites": {
+    "tag_py313": [
+      "Tests  22 passed (22)",
+      "Statements   : 98.84% ( 342/346 )",
+      "Branches     : 96.21% ( 127/132 )",
+      "Functions    : 98.27% ( 57/58 )",
+      "Lines        : 99.68% ( 312/313 )",
+      "Ran 50 tests in 2.087s",
+      "OK",
+      "TOTAL                       1075     41    334     30  94.68%"
+    ],
+    "head_py314": [
+      "Tests  22 passed (22)",
+      "Statements   : 98.84% ( 342/346 )",
+      "Branches     : 96.21% ( 127/132 )",
+      "Functions    : 98.27% ( 57/58 )",
+      "Lines        : 99.68% ( 312/313 )",
+      "Ran 50 tests in 2.048s",
+      "OK",
+      "TOTAL                       1072     41    334     30  94.67%"
+    ],
+    "playwright": "  3 passed (3.0s)",
+    "firefox": "  1 passed (3.1s)"
+  },
+  "npm_audit": {
+    "vulnerabilities": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "dependencies": {
+      "prod": 2,
+      "dev": 143,
+      "optional": 60,
+      "peer": 43,
+      "peerOptional": 0,
+      "total": 144
+    }
+  },
+  "osv_pypi": {
+    "altgraph==0.17.5": [],
+    "anyio==4.16.0": [],
+    "colorama==0.4.6": [],
+    "coverage==7.18.0": [],
+    "filelock==4.7.0": [],
+    "idna==3.22": [],
+    "macholib==1.16.4": [],
+    "packaging==26.4": [],
+    "pefile==2024.8.26": [],
+    "pillow==13.0.0": [
+      "GHSA-rr9w-vmjp-9cg9"
+    ],
+    "platformdirs==4.16.0": [],
+    "pyinstaller==6.22.3": [],
+    "pyinstaller-hooks-contrib==2026.11": [],
+    "pyobjc-core==13.1": [],
+    "pyobjc-framework-cocoa==13.1": [],
+    "pyobjc-framework-quartz==13.1": [],
+    "pystray==0.19.5": [],
+    "python-xlib==0.33": [],
+    "pywin32-ctypes==0.2.3": [],
+    "qrcode==8.3.1": [],
+    "ruff==0.17.8": [],
+    "setuptools==84.2.1": [],
+    "six==1.17.0": [],
+    "typing-extensions==4.16.0": [],
+    "watchfiles==1.3.0": []
+  },
+  "published_artifacts_verified": {
+    "checksums.txt": {
+      "bytes": 405,
+      "sha256": "ff540e2ea8fb24775dcfd9d8c9f18039321f5a7b0f1028c44a5b76b81e691bc7"
+    },
+    "MyDrop-Linux.zip": {
+      "bytes": 24201897,
+      "sha256": "a43ed33c956549247c417bb8ea03b3ef91a9b6a2b7abc41ffccf8cb4607d7bf9"
+    },
+    "MyDrop-macOS.zip": {
+      "bytes": 17723906,
+      "sha256": "f35f363a75d5331cb617cb075bd0e66e488d248ed0e447189f6ac09226f31a15"
+    },
+    "MyDrop-Windows.zip": {
+      "bytes": 20766083,
+      "sha256": "17372b8da695af2ee52268db7cd5f81222857c54f3dc9d2dedd2c503cc7d1b12"
+    },
+    "mydrop.deb": {
+      "bytes": 24240300,
+      "sha256": "30fda7836a1db12b74a79a589ca4aca4bda019c08a3e1322fb720393270191d3"
+    },
+    "mydrop.rpm": {
+      "bytes": 24375114,
+      "sha256": "9270a53bf4880d2ff40aba7031f2f61149b6d19c5926698fa8f7ace861368699"
+    }
+  },
+  "linux_executable_sha256": "a1ecd045a37b397364c94415355e9395698507bcc9fe97e85b3596b11f9e4de6",
+  "bundle_js_sha256": "9fd0a332384d423a68d91d0c969110a1a553746715744c44db3157275ed16f80",
+  "wheel_sha256": {
+    "tag": [
+      "33064bd477045f25d50f67c6b090213765c358d76d41083772fa59a31bdca3a1",
+      "33064bd477045f25d50f67c6b090213765c358d76d41083772fa59a31bdca3a1"
+    ],
+    "checkout": [
+      "060dbfb73a7f14fd2d0fbd2af33225ad3169cdda5ff301ed642c8aa1faf72d64",
+      "060dbfb73a7f14fd2d0fbd2af33225ad3169cdda5ff301ed642c8aa1faf72d64"
+    ]
+  },
+  "local_linux_build_sha256": [
+    [
+      "8e03441cf8f313d180d94a9c2dc4933e4723ca545b691eee490d68081e763a5f  release/MyDrop",
+      "3dde1f5d5c78542378417be74fef42e0768dbcd570a87aceb4a1e913eb5a52c5  release/mydrop.deb",
+      "c89fa96412c0bd060583b7acc1a4c00724d24792e3899351081202664a658b62  release/mydrop.rpm"
+    ],
+    [
+      "c4f3601f2482744113429f28912c0227664beca0d0ee421923f219ed6eae214c  release/MyDrop",
+      "f0fc454949a1c3997ad9b7d6b2ec4217cded307794ee3fb567d730fddc73ea9b  release/mydrop.deb",
+      "e421a0789acf2bbe9105398127bb4ed8a027006af7cfdf817ca09b73c08db3ed  release/mydrop.rpm"
+    ]
+  ],
+  "measured_output": {
+    "bench": [
+      "base RSS/HWM MiB,threads,fd [28.28, 28.28, 2, 6]",
+      "1 32 upload 0.0732 437.0 0.04 54.6 [28.54, 28.74, 2, 6]",
+      "1 32 download 0.0343 932.4 0.01 29.1 [28.54, 28.74, 2, 6]",
+      "1 256 upload 0.7777 329.2 0.49 63.0 [28.55, 28.8, 2, 6]",
+      "1 256 download 0.1953 1310.6 0.06 30.7 [28.55, 28.8, 2, 6]",
+      "4 64 upload 0.148 1729.4 0.33 222.9 [29.05, 30.82, 2, 6]",
+      "4 64 download 0.1029 2488.3 0.19 184.7 [29.01, 30.82, 2, 6]",
+      "all hashes verified",
+      "first part 204",
+      "next part 410 expired partial sizes [3]",
+      "post shutdown 0",
+      "new session key changed True",
+      "small 201 True",
+      "empty 201 True",
+      "partial cleanup 204",
+      "concurrent same name [201, 201, 201, 201] [5, 6, 7, 8]",
+      "unreadable 404",
+      "ZIP 200 None []",
+      "retained 7",
+      "after disconnect True 3",
+      "partials after close 0",
+      "read only default PermissionError",
+      "read only send 200",
+      "['--help'] 0 traceback False",
+      "['--version'] 0 traceback False",
+      "['--port', '65536'] 2 traceback False",
+      "['status'] 0 traceback False",
+      "['stop'] 1 traceback False",
+      "['--host', '::1'] 1 traceback False"
+    ],
+    "mixed2": [
+      "no config permission exit,traceback 1 True",
+      "mixed 4+4 hash [True, True, True, True, True, True, True, True]",
+      "part1 204",
+      "early response during body",
+      "low space 507",
+      "retry 201 True",
+      "resident reservations 0"
+    ],
+    "browser-extra": [
+      "chromium 161.0.8219.4 zip ms to connected 45",
+      "zip listed 2 browser failure null",
+      "poststop partials 0",
+      "chromium 161.0.8219.4 list ms to connected 126",
+      "count, rows, overflow [ '5,000', 50, 0 ]",
+      "search ms + results [ 0.6000000014901161, 1 ]",
+      "list bytes and ms 430189 111",
+      "list bytes and ms 430189 96",
+      "list bytes and ms 430189 94",
+      "poststop partials 0",
+      "chromium 161.0.8219.4 expire ms to connected 51",
+      "expired drop visible true",
+      "expired queue sampleSession expiredRetryDismiss",
+      "poststop partials 0",
+      "chromium 161.0.8219.4 transfer ms to connected 59",
+      "keyboard [ 'picker', 'dark', 0 ]",
+      "completed 2 queue ",
+      "unicode download name, hash true true",
+      "lost final ack saved true",
+      "dismiss left final true",
+      "closed tab partial bytes [ 4194304 ]",
+      "poststop partials 0",
+      "webkit 27.2 webkit ms to connected 39",
+      "keyboard [ 'picker', 'dark', 0 ]",
+      "completed 2 queue ",
+      "unicode download name, hash true true",
+      "poststop partials 0"
+    ],
+    "low": [
+      "chromium 100 Insufficient space on the receiving device",
+      "chromium 4194304 Insufficient space on the receiving device",
+      "webkit 100 Insufficient space on the receiving device",
+      "webkit 4194304 Connection lost"
+    ],
+    "lifecycle": [
+      "stop before body done True MyDrop stopped. final exists False",
+      "completed 201 True MyDrop stopped.",
+      "poststop 0",
+      "active 1",
+      "delete during write 204",
+      "chunk finished after expiry 204 expired True partial [6]"
+    ],
+    "extra": [
+      "approval + reload OK",
+      "folder 32MiB ms, hash 331.063621 true",
+      "download ms, hash 47.33610199999998 true",
+      "offline manual refresh then online OK"
+    ]
+  },
+  "browser_archive_members": []
+}
