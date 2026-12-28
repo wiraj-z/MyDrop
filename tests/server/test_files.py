@@ -1,3 +1,5 @@
+import errno
+import hashlib
 import io
 import json
 import zipfile
@@ -95,3 +97,66 @@ class FileTests(ServerCase):
                 self.assertEqual(response.read(), b"hello")
         finally:
             conn.close()
+
+    def test_archive_manifest_and_stale_listing(self):
+        expected = {"猫.txt": b"abc", "empty": b"", "large": bytes(range(256)) * 4096}
+        for name, content in expected.items():
+            (self.folder / name).write_bytes(content)
+        listing = json.loads(self.request("GET", "_app/files")[1])
+        url = "_app/all.zip?listing=" + listing["archive"]
+        status, data = self.request("GET", url)
+        self.assertEqual(status, 200)
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            self.assertCountEqual(archive.namelist(), expected)
+            for name, content in expected.items():
+                self.assertEqual(
+                    hashlib.sha256(archive.read(name)).digest(), hashlib.sha256(content).digest()
+                )
+        (self.folder / "empty").unlink()
+        self.assertEqual(self.request("GET", url)[0], 409)
+        self.server.settings = replace(self.settings, mode="receive")
+        self.assertEqual(self.request("GET", url)[0], 403)
+
+    def test_archive_never_serves_a_partial_zip(self):
+        import tempfile
+
+        for name in ("a", "b"):
+            (self.folder / name).write_bytes(b"data")
+        for failure, status in [
+            (PermissionError, 500),
+            (FileNotFoundError, 409),
+            (OSError(errno.ENOSPC, "full"), 507),
+        ]:
+            with (
+                tempfile.TemporaryFile() as output,
+                patch("mydrop.http.downloads.tempfile.TemporaryFile", return_value=output),
+                patch.object(Path, "open", side_effect=[(self.folder / "a").open("rb"), failure]),
+                patch(
+                    "mydrop.http.downloads.shared_files",
+                    return_value=[(n, self.folder / n) for n in ("a", "b")],
+                ),
+            ):
+                code, data = self.request("GET", "_app/all.zip")
+                self.assertEqual(code, status)
+                self.assertFalse(zipfile.is_zipfile(io.BytesIO(data)))
+            self.assertTrue(output.closed)
+
+    def test_archive_checks_space_changes_and_busy_state(self):
+        path = self.folder / "sample"
+        path.write_bytes(b"complete")
+        url = "_app/all.zip"
+        with self.server.archive_slot:
+            self.assertEqual(self.request("GET", url)[0], 503)
+        with patch("shutil.disk_usage") as usage:
+            usage.return_value.free = 0
+            self.assertEqual(self.request("GET", url)[0], 507)
+        with patch("mydrop.http.downloads.safe_path", return_value=None):
+            self.assertEqual(self.request("GET", url)[0], 409)
+        with patch("mydrop.http.downloads.tempfile.gettempdir", return_value=str(self.folder)):
+            self.assertEqual(self.request("GET", url)[0], 503)
+        with path.open("rb") as src, patch.object(Path, "open", return_value=src):
+            src.seek(0, 2)
+            self.assertEqual(self.request("GET", url)[0], 409)
+        with patch("os.fstat", return_value=self.folder.stat()):
+            self.assertEqual(self.request("GET", url)[0], 409)
+        self.assertEqual(self.request("GET", url)[0], 200)

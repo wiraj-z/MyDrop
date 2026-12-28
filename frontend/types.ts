@@ -12,6 +12,7 @@ export interface SharedText {
 }
 
 export interface Listing {
+  archive: string;
   clipboard: SharedText | null;
   version: number;
   files: SharedFile[];

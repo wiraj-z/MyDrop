@@ -34,6 +34,7 @@ class MyDropServer(ThreadingHTTPServer):
         settings.folder.mkdir(parents=True, exist_ok=True)
         self.transfers = Transfers(settings.folder)
         self.capacity = threading.BoundedSemaphore(settings.connections)
+        self.archive_slot = threading.BoundedSemaphore(1)
         self.uploads = threading.BoundedSemaphore(settings.uploads)
         self.events = threading.Condition()
         self.stopping = threading.Event()

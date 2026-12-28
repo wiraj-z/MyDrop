@@ -80,6 +80,13 @@ test("mobile-friendly sharing, interruption recovery and accessible controls", a
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBeTruthy();
+    const archiveLink = await page.locator("#archive").getAttribute("href");
+    expect(archiveLink).toMatch(/^_app\/all\.zip\?listing=[a-f0-9]{64}$/);
+    await writeFile(join(folder, "other.jpg"), "changed contents");
+    const stale = await page.context().newPage();
+    expect((await stale.goto(url + archiveLink))?.status()).toBe(409);
+    await expect(stale.locator("body")).toContainText("Refresh the list");
+    await stale.close();
     const result = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
       .analyze();

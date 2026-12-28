@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import json
 import os
 import re
 import shutil
+import tempfile
 import zipfile
 from contextlib import suppress
+from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -41,6 +45,17 @@ def byte_range(header, size):
     return start, stop
 
 
+def identity(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+def fingerprint(entries):
+    digest = hashlib.sha256()
+    for name, _, info in sorted(entries, key=lambda entry: entry[0]):
+        digest.update(json.dumps((name, identity(info))).encode())
+    return digest.hexdigest()
+
+
 def list_files(request: Handler) -> None:
     settings = request.server.settings
     with request.server.events:
@@ -53,10 +68,12 @@ def list_files(request: Handler) -> None:
                 "limit": settings.text_bytes,
             }
     files = []
+    entries = []
     try:
         for name, path in shared_files(settings) if settings.allow_downloads else ():
             with suppress(FileNotFoundError):
                 info = path.stat(follow_symlinks=False)
+                entries.append((name, path, info))
                 files.append(
                     {
                         "name": name,
@@ -76,24 +93,96 @@ def list_files(request: Handler) -> None:
         "parallel": min(settings.uploads, (settings.connections + 1) // 2),
         "mode": settings.mode,
         "files": files,
+        "archive": fingerprint(entries),
         "maxBytes": settings.max_bytes,
         "refresh": settings.refresh,
     }
     request.respond(json.dumps(data).encode(), "application/json")
 
 
+class ArchiveChanged(Exception):
+    """The requested listing is no longer available."""
+
+
+def prepare_archive(settings, query, output, temporary):
+    entries = [
+        (name, path, path.stat(follow_symlinks=False)) for name, path in shared_files(settings)
+    ]
+    if query and query != "listing=" + fingerprint(entries):
+        raise ArchiveChanged
+    # ZIP_STORED plus conservative allowances for ZIP64 records and filenames.
+    needed = 128 + sum(info.st_size + 256 + 2 * len(name.encode()) for name, _, info in entries)
+    if needed + settings.reserve_bytes > shutil.disk_usage(temporary).free:
+        raise OSError(errno.ENOSPC, "Not enough space")
+
+    with zipfile.ZipFile(output, "w", strict_timestamps=False) as archive:
+        for name, path, info in entries:
+            if safe_path(settings, name) != path or not path.is_file(follow_symlinks=False):
+                raise ArchiveChanged
+            with path.open("rb") as src:
+                if identity(os.fstat(src.fileno())) != identity(info):
+                    raise ArchiveChanged
+                member = zipfile.ZipInfo.from_file(path, name, strict_timestamps=False)
+                with archive.open(member, "w") as dst:
+                    remaining = info.st_size
+                    while remaining:
+                        block = src.read(min(remaining, shutil.COPY_BUFSIZE))
+                        if not block:
+                            raise ArchiveChanged
+                        dst.write(block)
+                        remaining -= len(block)
+                if identity(os.fstat(src.fileno())) != identity(info):
+                    raise ArchiveChanged
+    output.flush()
+    with zipfile.ZipFile(output) as completed:
+        if [(m.filename, m.file_size) for m in completed.infolist()] != [
+            (name, info.st_size) for name, _, info in entries
+        ]:
+            raise ArchiveChanged
+    for name, path, info in entries:
+        if safe_path(settings, name) != path or identity(
+            path.stat(follow_symlinks=False)
+        ) != identity(info):
+            raise ArchiveChanged
+    size = output.seek(0, os.SEEK_END)
+    output.seek(0)
+    return size
+
+
 def send_archive(request: Handler) -> None:
-    request.send_response(200)
-    request.send_header("Content-Type", "application/zip")
-    request.send_header("Content-Disposition", 'attachment; filename="MyDrop.zip"')
-    request.end_headers()
-    with (
-        suppress(ConnectionError, TimeoutError),
-        zipfile.ZipFile(request.wfile, "w", strict_timestamps=False) as archive,
-    ):
-        for filename, file in shared_files(request.server.settings):
-            with suppress(FileNotFoundError):
-                archive.write(file, filename)
+    server = request.server
+    if not server.archive_slot.acquire(blocking=False):
+        return request.send_error(503, "Another ZIP is in progress. Try again shortly.")
+    started = False
+    try:
+        temporary = Path(tempfile.gettempdir()).resolve()
+        if temporary.is_relative_to(server.settings.folder.resolve()):
+            return request.send_error(503, "ZIP needs temporary storage outside the shared folder.")
+        with tempfile.TemporaryFile(dir=temporary) as output:
+            size = prepare_archive(
+                server.settings, request.path.partition("?")[2], output, temporary
+            )
+            # Once headers start, a delivery failure must terminate the response.
+            started = True
+            with suppress(OSError):
+                request.send_response(200)
+                request.send_header("Content-Type", "application/zip")
+                request.send_header("Content-Disposition", 'attachment; filename="MyDrop.zip"')
+                request.send_header("Content-Length", str(size))
+                request.end_headers()
+                shutil.copyfileobj(output, request.wfile, shutil.COPY_BUFSIZE)
+    except (ArchiveChanged, FileNotFoundError):
+        if started:
+            return
+        request.send_error(409, "Shared files changed. Refresh the list and try again.")
+    except (OSError, ValueError, zipfile.BadZipFile, zipfile.LargeZipFile) as exc:
+        if started:
+            return
+        if getattr(exc, "errno", None) in (errno.ENOSPC, getattr(errno, "EDQUOT", -1)):
+            return request.send_error(507, "Not enough temporary space for the ZIP.")
+        request.send_error(500, "ZIP unavailable. Check file permissions and temporary storage.")
+    finally:
+        server.archive_slot.release()
 
 
 def send_file(request: Handler, name: str) -> None:
