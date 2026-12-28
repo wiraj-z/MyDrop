@@ -31,6 +31,22 @@ class UploadTests(ServerCase):
             self.assertEqual(self.request("PUT", "test", b"data")[0], 201)
         self.assertEqual(self.request("GET", "test"), (200, b"data"))
 
+    def test_fallback_has_no_empty_placeholder_for_readers(self):
+        from mydrop.storage import rename_exclusive
+
+        def check(source, destination):
+            self.assertFalse(destination.exists())
+            self.assertEqual(self.request("GET", "incoming")[0], 404)
+            rename_exclusive(source, destination)
+
+        with (
+            patch("mydrop.storage.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")),
+            patch("mydrop.storage.rename_exclusive", side_effect=check) as publish,
+        ):
+            self.assertEqual(self.request("PUT", "incoming", b"ready")[0], 201)
+            publish.assert_called_once()
+        self.assertEqual(self.request("GET", "incoming"), (200, b"ready"))
+
     def test_orphan_recovery(self):
         self.assertEqual(self.send_part(0, b"abc"), 204)
         active = self.server.transfers.items["a" * 32].path
@@ -221,7 +237,7 @@ class UploadTests(ServerCase):
         original = self.folder / "notes.txt"
         original.write_bytes(b"original")
         with patch("mydrop.storage.os.link", side_effect=OSError(errno.ENOTSUP, "unsupported")):
-            with patch("mydrop.storage.os.replace", side_effect=PermissionError):
+            with patch("mydrop.storage.rename_exclusive", side_effect=PermissionError):
                 self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 500)
             self.assertEqual(self.contents(), [original])
             self.assertEqual(self.request("PUT", "notes.txt", b"copy")[0], 201)
