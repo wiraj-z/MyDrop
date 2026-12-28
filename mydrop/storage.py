@@ -85,9 +85,10 @@ def shared_files(settings):
             name = path.relative_to(settings.folder).as_posix()
             if safe_path(settings, name) is None:
                 continue
-            if path.is_file(follow_symlinks=False):
+            mode = path.stat(follow_symlinks=False).st_mode
+            if stat.S_ISREG(mode):
                 yield name, path
-            elif settings.folders and path.is_dir() and name != "_app":
+            elif settings.folders and stat.S_ISDIR(mode) and name != "_app":
                 yield from visit(path)
 
     yield from visit(settings.folder)

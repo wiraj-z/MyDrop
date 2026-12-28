@@ -64,7 +64,8 @@ export function createLibrary() {
   dialog.onclose = () => required("#media").replaceChildren();
 
   return {
-    update({ files, mode }: Listing) {
+    update({ files, mode, archive }: Listing) {
+      required<HTMLAnchorElement>("#archive").href = "_app/all.zip?listing=" + archive;
       library.hidden = mode === "receive";
       const snapshot = JSON.stringify(files);
       if (lastList === snapshot) return;

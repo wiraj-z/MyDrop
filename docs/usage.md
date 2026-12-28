@@ -54,7 +54,7 @@ Use a dedicated folder. MyDrop skips names beginning with a dot and symbolic lin
 - **Retry** an interrupted upload from the same tab while the session is still active. MyDrop keeps the parts it has already checked. Reloading the page loses the retry button.
 - **Find a file** by typing part of its name or path into **Search files**. Sort by **Newest**, **Name** or **Largest**. Choose **Refresh shared files** if the list looks out of date.
 - **Preview** JPEG, PNG, WebP, GIF, MP4 or WebM files when your browser can display them. Tap the filename to download the file.
-- **Download all (ZIP)** includes every visible file in the share, even when a search has narrowed the list.
+- **Download all (ZIP)** includes every visible file in the share, even when a search has narrowed the list. MyDrop prepares one ZIP per session at a time in system temporary storage outside the share. Allow room for the complete archive. If files change or become unreadable, check the error in the new tab, refresh the list and retry. Keep originals until you verify the download.
 
 ## Send a link or note
 

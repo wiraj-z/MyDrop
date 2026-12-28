@@ -25,7 +25,9 @@ test("searches, sorts, pages and previews media without fetching everything", as
     modified: i,
     preview: i === 51 ? "video/mp4" : "image/png",
   }));
-  fetchList.mockResolvedValueOnce(Response.json({ files, refresh: 0, mode: "send" }));
+  fetchList.mockResolvedValueOnce(
+    Response.json({ files, refresh: 0, mode: "send", archive: "all" }),
+  );
   element("#refresh").click();
   await settle();
   expect(document.querySelectorAll("#files li")).toHaveLength(50);
@@ -49,6 +51,8 @@ test("searches, sorts, pages and previews media without fetching everything", as
   search.value = "none";
   search.dispatchEvent(new Event("input"));
   expect(element("#message").textContent).toBe("No matching files");
+  expect(element("#archive").getAttribute("href")).toBe("_app/all.zip?listing=all");
+  expect(element("#archive").hasAttribute("download")).toBe(false);
   vi.stubGlobal("matchMedia", () => ({ matches: false }));
   element("#theme").click();
   expect(document.documentElement.style.colorScheme).toBe("dark");
