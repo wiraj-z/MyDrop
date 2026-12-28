@@ -146,10 +146,15 @@ def show_config(argv):
     if args.init:
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         try:
-            with path.open("x", encoding="utf-8") as config:
-                config.write(format_settings(Settings()))
+            config = path.open("x", encoding="utf-8")
         except FileExistsError:
             parser.error(f"{path} already exists")
+        try:
+            with config:
+                config.write(format_settings(Settings()))
+        except OSError:
+            path.unlink(missing_ok=True)
+            raise
     print(f"# Configuration: {path}")
     print(f"# State: {state_dir()}")
     print(format_settings(parse_args([])))
