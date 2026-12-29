@@ -161,5 +161,4 @@ jobs:
           sha256sum --check checksums.txt
           notes="../docs/releases/$GITHUB_REF_NAME.md"
           test -s "$notes"
-          gh release create "$GITHUB_REF_NAME" "${archives[@]}" checksums.txt \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --notes-file "$notes"
+          python3 ../scripts/publish_release.py "$notes" "${archives[@]}" checksums.txt
