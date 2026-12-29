@@ -179,3 +179,5 @@ The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on pu
 **Pushing a numeric version tag triggers publication.** Before tagging, check that `vMAJOR.MINOR.PATCH` matches the [project version](../pyproject.toml), review the [release notes](releases/v0.1.1.md) and complete platform and license checks.
 
 The tag push reruns the source job, test matrix and browser tests. After they pass, the publish job checks the source ZIP digest against the one used for testing, generates and verifies `checksums.txt`, then publishes the source ZIP, three platform ZIPs, DEB, RPM and checksums together. A version mismatch or missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.
+
+If a release already exists for the tag, the job keeps its title and notes and uploads only missing files. It checks the tag still points to the tested commit and compares existing files with the build using GitHub’s SHA-256 digests. A conflict or missing digest stops the upload. After an interrupted upload, rerun just the publish job while the original artifacts are available. A fresh build can produce different checksums.
