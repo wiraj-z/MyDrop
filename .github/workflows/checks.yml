@@ -31,6 +31,28 @@ jobs:
           retention-days: 1
           compression-level: 0
 
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      # Match @playwright/test in package-lock.json. The image includes browsers and system libraries.
+      image: mcr.microsoft.com/playwright:v1.66.1-noble@sha256:6e51ecafc37cbc4a35e851b5610767561f89e7f0de7d2e91032b74a24f854199
+      options: --shm-size=1g
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.15"
+      - run: npm ci
+      - run: uv sync --locked --no-dev --python 3.14
+      - run: npm run test:browser
+
   tests:
     needs: source
     strategy:
@@ -66,10 +88,6 @@ jobs:
           if [[ "$RUNNER_OS" == "Windows" ]]; then tool="${tool}.exe"; fi
           uv run --locked python scripts/check_install.py "$tool"
       - run: uv tool uninstall mydrop
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
-        run: npx playwright install --with-deps chromium webkit
-      - if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
-        run: npm run test:browser
       - if: matrix.python == '3.14' && runner.os != 'Linux'
         run: npm run bundle
       - name: Build the Linux executable and test DEB and RPM installation
@@ -116,7 +134,7 @@ jobs:
           compression-level: 0
 
   publish:
-    needs: [source, tests]
+    needs: [source, tests, browser]
     if: github.event_name == 'push' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:

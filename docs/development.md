@@ -90,7 +90,7 @@ npm run test:server
 
 ### Browser tests
 
-On a supported Linux host, the first command installs Playwright browsers and system dependencies. It may ask for administrator privileges. CI runs these tests on Ubuntu with Python 3.14.
+On a supported Linux host, the first command installs Playwright browsers and system dependencies. It may ask for administrator privileges.
 
 ```sh
 npx playwright install --with-deps chromium webkit
@@ -98,6 +98,8 @@ npm run test:browser
 ```
 
 The tests cover upload retries after a lost response, file contents, live updates, text sharing and accessibility. They use desktop Chromium, Android emulation and an iPhone-sized WebKit browser.
+
+CI runs the browser tests in a separate Playwright container with Python 3.14. When updating `@playwright/test`, update the image tag and digest in [checks.yml](../.github/workflows/checks.yml) to match the version in `package-lock.json`.
 
 ### Installation check
 
@@ -176,4 +178,4 @@ The [GitHub Actions workflow](../.github/workflows/checks.yml) runs checks on pu
 
 **Pushing a numeric version tag triggers publication.** Before tagging, check that `vMAJOR.MINOR.PATCH` matches the [project version](../pyproject.toml), review the [release notes](releases/v0.1.1.md) and complete platform and license checks.
 
-The tag push reruns the source job and test matrix. After they pass, the publish job checks the source ZIP digest against the one used for testing, generates and verifies `checksums.txt`, then publishes the source ZIP, three platform ZIPs, DEB, RPM and checksums together. A version mismatch or missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.
+The tag push reruns the source job, test matrix and browser tests. After they pass, the publish job checks the source ZIP digest against the one used for testing, generates and verifies `checksums.txt`, then publishes the source ZIP, three platform ZIPs, DEB, RPM and checksums together. A version mismatch or missing or empty `docs/releases/vMAJOR.MINOR.PATCH.md` stops publication.

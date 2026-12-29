@@ -15,6 +15,14 @@ from .support import ServerCase
 
 
 class FileTests(ServerCase):
+    def request_archive(self, url="_app/all.zip"):
+        response = self.request("GET", url)
+        # The client can finish reading before the handler closes the ZIP and releases its slot.
+        slot = self.server.archive_slot
+        self.assertTrue(slot.acquire(timeout=2), "ZIP handler did not release the archive slot")
+        slot.release()
+        return response
+
     def test_listing_and_client(self):
         (self.folder / "app.js").write_bytes(b"user file")
         (self.folder / ".upload-hidden").write_bytes(b"private")
@@ -55,7 +63,7 @@ class FileTests(ServerCase):
             json.loads(self.request("GET", "_app/files")[1])["files"][0]["preview"],
             "image/jpeg",
         )
-        status, data = self.request("GET", "_app/all.zip")
+        status, data = self.request_archive()
         self.assertEqual(status, 200)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             self.assertEqual(archive.namelist(), ["dir/pic.jpg"])
@@ -107,7 +115,7 @@ class FileTests(ServerCase):
             (self.folder / name).write_bytes(content)
         listing = json.loads(self.request("GET", "_app/files")[1])
         url = "_app/all.zip?listing=" + listing["archive"]
-        status, data = self.request("GET", url)
+        status, data = self.request_archive(url)
         self.assertEqual(status, 200)
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             self.assertCountEqual(archive.namelist(), expected)
@@ -116,9 +124,9 @@ class FileTests(ServerCase):
                     hashlib.sha256(archive.read(name)).digest(), hashlib.sha256(content).digest()
                 )
         (self.folder / "empty").unlink()
-        self.assertEqual(self.request("GET", url)[0], 409)
+        self.assertEqual(self.request_archive(url)[0], 409)
         self.server.settings = replace(self.settings, mode="receive")
-        self.assertEqual(self.request("GET", url)[0], 403)
+        self.assertEqual(self.request_archive(url)[0], 403)
 
     def test_archive_never_serves_a_partial_zip(self):
         import tempfile
@@ -139,7 +147,7 @@ class FileTests(ServerCase):
                     return_value=[(n, self.folder / n) for n in ("a", "b")],
                 ),
             ):
-                code, data = self.request("GET", "_app/all.zip")
+                code, data = self.request_archive()
                 self.assertEqual(code, status)
                 self.assertFalse(zipfile.is_zipfile(io.BytesIO(data)))
             self.assertTrue(output.closed)
@@ -147,14 +155,13 @@ class FileTests(ServerCase):
     def test_zip_rechecks_read_source_and_completed_manifest(self):
         path = self.folder / "file"
         path.write_bytes(b"before")
-        url = "_app/all.zip"
         with patch("os.fstat", side_effect=[path.stat(), self.folder.stat()]):
-            self.assertEqual(self.request("GET", url)[0], 409)
+            self.assertEqual(self.request_archive()[0], 409)
         with patch.object(zipfile.ZipFile, "infolist", return_value=[]):
-            self.assertEqual(self.request("GET", url)[0], 409)
+            self.assertEqual(self.request_archive()[0], 409)
         with patch("mydrop.http.downloads.safe_path", side_effect=[path, None]):
-            self.assertEqual(self.request("GET", url)[0], 409)
-        self.assertEqual(self.request("GET", url)[0], 200)
+            self.assertEqual(self.request_archive()[0], 409)
+        self.assertEqual(self.request_archive()[0], 200)
 
     def test_windows_archive_identity_uses_consistent_timestamps(self):
         attrs = {"st_dev": 1, "st_ino": 2, "st_size": 3, "st_mtime_ns": 4, "st_birthtime_ns": 5}
@@ -178,24 +185,23 @@ class FileTests(ServerCase):
             st_ctime_ns=before.st_ctime_ns + 1,
         )
         with patch("os.fstat", side_effect=[before, after]):
-            self.assertEqual(self.request("GET", "_app/all.zip")[0], 409)
+            self.assertEqual(self.request_archive()[0], 409)
 
     def test_archive_checks_space_changes_and_busy_state(self):
         path = self.folder / "sample"
         path.write_bytes(b"complete")
-        url = "_app/all.zip"
         with self.server.archive_slot:
-            self.assertEqual(self.request("GET", url)[0], 503)
+            self.assertEqual(self.request("GET", "_app/all.zip")[0], 503)
         with patch("shutil.disk_usage") as usage:
             usage.return_value.free = 0
-            self.assertEqual(self.request("GET", url)[0], 507)
+            self.assertEqual(self.request_archive()[0], 507)
         with patch("mydrop.http.downloads.safe_path", return_value=None):
-            self.assertEqual(self.request("GET", url)[0], 409)
+            self.assertEqual(self.request_archive()[0], 409)
         with patch("mydrop.http.downloads.tempfile.gettempdir", return_value=str(self.folder)):
-            self.assertEqual(self.request("GET", url)[0], 503)
+            self.assertEqual(self.request_archive()[0], 503)
         with path.open("rb") as src, patch.object(Path, "open", return_value=src):
             src.seek(0, 2)
-            self.assertEqual(self.request("GET", url)[0], 409)
+            self.assertEqual(self.request_archive()[0], 409)
         with patch("os.fstat", return_value=self.folder.stat()):
-            self.assertEqual(self.request("GET", url)[0], 409)
-        self.assertEqual(self.request("GET", url)[0], 200)
+            self.assertEqual(self.request_archive()[0], 409)
+        self.assertEqual(self.request_archive()[0], 200)
