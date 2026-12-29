@@ -6,11 +6,13 @@ Notable changes to MyDrop are recorded here using [Keep a Changelog](https://kee
 
 ### 0.1.1 candidate
 
-- Validate the requested ZIP contents before sending a download. Report changed files, read failures and low temporary space.
+- Validate the requested ZIP contents before sending a download. Report changed files, read failures and low temporary space. Avoid rejecting unchanged files on Windows when timestamps differ between file paths and open handles.
 - Drain active requests before reporting shutdown. Reclaim abandoned partial uploads, bound retry records and avoid exposing temporary empty destinations.
 - Distinguish an unconfirmed save from a rejected transfer. Stop stale controls after expiry while preserving local text drafts.
 - Explain network exposure at startup and handle configuration and control errors consistently.
-- Generate third-party notices for standalone builds, including LGPL contributor credits and image library acknowledgments. Check the native ZIP checksum, installer, architecture and package contents.
+- Generate third-party notices for standalone builds, including LGPL contributor credits and image library acknowledgments. Check the Python build against the license inventory before packaging.
+- Verify the standalone ZIP checksum, installer, architecture and package contents on each platform in CI.
+- Provide a matching source ZIP with the tray libraries, [rebuild instructions](REBUILDING.md) and checks for modified library builds.
 
 See the [draft release notes](docs/releases/v0.1.1.md).
 

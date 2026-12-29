@@ -6,11 +6,13 @@ Choose **one** method below. Download the matching file from [the latest publish
 
 [Windows](#windows) · [macOS](#macos) · [Ubuntu or Debian](#ubuntu-or-debian) · [Fedora](#fedora) · [Standalone Linux](#standalone-linux) · [From source](#from-source)
 
-Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python. Check the release version first. The following notice instructions apply to v0.1.1. Keep the standalone executable with its accompanying `MyDrop-NOTICES.txt` file. ZIP installers place both in the same directory. DEB and RPM installations provide the notices in /usr/share/licenses/mydrop/.
+Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python.
+
+For **v0.1.1**, extract the entire ZIP and keep `MyDrop-NOTICES.txt` beside the executable. The installer copies both files. DEB and RPM packages install the notices under `/usr/share/licenses/mydrop/`.
 
 ## Verify a download
 
-Before installing, open a terminal in the download folder. Compare the SHA-256 value for your file with the matching line in [checksums.txt](https://github.com/wiraj-z/MyDrop/releases/latest/download/checksums.txt). Letter case doesn't matter. If the values differ, discard the file and download it again.
+Before installing, open a terminal in the download folder. Use `checksums.txt` from the **same release** as your download. For the latest version, [download its checksums](https://github.com/wiraj-z/MyDrop/releases/latest/download/checksums.txt). Compare the SHA-256 value with the line for your filename. Letter case doesn't matter. If the values differ, discard the file and download it again.
 
 On **Windows**, use PowerShell.
 
@@ -61,7 +63,7 @@ chmod +x MyDrop
 
 ## Ubuntu or Debian
 
-The x86-64 package is tested on Ubuntu 24.04 and Debian 13. Run this in the download folder.
+The package checks use Ubuntu 24.04 and Debian 13 containers on x86-64. Run this in the download folder.
 
 ```sh
 sudo apt install ./mydrop.deb
@@ -69,7 +71,7 @@ sudo apt install ./mydrop.deb
 
 ## Fedora
 
-The x86-64 package is tested on Fedora 44. Run this in the download folder.
+The package checks use a Fedora 44 container on x86-64. Run this in the download folder.
 
 ```sh
 sudo dnf install ./mydrop.rpm
@@ -92,7 +94,9 @@ chmod +x MyDrop
 
 ## From source
 
-Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built in the release checkout.
+Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built.
+
+To modify the bundled tray libraries, use `MyDrop-0.1.1-source.zip` from the v0.1.1 release and follow [REBUILDING.md](../REBUILDING.md). The commands below install MyDrop with dependencies from the package registry.
 
 ```sh
 uv tool install .
@@ -106,7 +110,7 @@ uv tool install --reinstall '.[desktop]'
 
 ## Make your first transfer
 
-Already see a QR code? [Connect your phone](../README.md#connect-your-phone). Otherwise, open a new terminal as your regular user and check the installed version.
+Already see a QR code? [Connect your phone](../README.md#connect-your-phone). Otherwise, open a new terminal as your regular user and check the installed version. If the installer printed a directory to add to your `PATH`, add it first.
 
 ```sh
 mydrop --version

@@ -39,7 +39,7 @@ Keep the tab open so you can choose **Retry** after fixing the cause.
 | Transfer timed out | Reconnect to the network and retry in the same session. |
 | Receiver busy | Wait for other uploads to finish and try again. At the [session record limit](usage.md#send-and-find-files), restart after checking saved files. |
 | Insufficient space on the receiving device | Free space on the computer and check the configured disk reserve. |
-| File too large | Check the [per-file limit](configuration.md#command-line-options). Changing it requires a new session and a fresh upload. |
+| Exceeds the … limit / File too large | Check the [per-file limit](configuration.md#command-line-options). Changing it requires a new session and a fresh upload. |
 | Invalid filename or expired link | Use a simple name without a leading dot, colon or slash. Check that the link is current. |
 | Checksum mismatch | Retry the upload. MyDrop discards the chunk that failed verification. |
 

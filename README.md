@@ -34,7 +34,10 @@ Run MyDrop on your computer and scan the QR code with your phone. Your browser o
 
 ## Install
 
-Use the [latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). This checkout describes the v0.1.1 candidate. If you use v0.1.0, download files individually and verify them. Its ZIP download can omit files. Install it on the **computer**. The downloads below include Python. You'll also need a browser on the other device and a trusted local network that lets the devices reach each other.
+Install MyDrop on your **computer**. The downloads below include Python and point to the [latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). This guide describes the [v0.1.1 candidate](docs/releases/v0.1.1.md).
+
+> [!IMPORTANT]
+> On **v0.1.0**, download shared files individually and verify them. **Download all (ZIP)** in the browser can omit files.
 
 | Computer | Download | Instructions |
 | --- | --- | --- |
@@ -48,7 +51,7 @@ Linux downloads target x86-64. The [installation guide](docs/getting-started.md)
 
 ## Quick start
 
-After installing, open a new terminal on the computer. Start a session with browser approval.
+Connect both devices to the same trusted local network. Open a new terminal on the computer and start a session with browser approval.
 
 ```sh
 mydrop --approve
@@ -57,14 +60,14 @@ mydrop --approve
 ### Connect your phone
 
 1. Scan the QR code with your phone and open the link in your browser.
-2. Match the request ID on your phone to the one in the terminal. Enter the matching code on your phone within 30 seconds.
+2. Match the request ID on your phone to the one in the terminal. Enter the matching code on your phone. The default time limit is 30 seconds.
 3. Tap **Choose files** and select a photo. Look for it in the folder printed in the terminal.
 4. To send a file back, put it in that folder and tap its name under **Shared files** on your phone.
 
 Press **Ctrl+C** in the terminal to stop sharing. Completed files stay on your computer.
 
 > [!IMPORTANT]
-> Keep the reusable QR code and link private. Each approval code works for one attempt. Approved browsers keep access through a session cookie. By default, anyone with the link can upload and download files. Approval controls who can join. HTTP traffic is still unencrypted unless you [set up HTTPS](docs/configuration.md#https).
+> Keep the QR code and link private. Both are reusable. With `--approve`, each code works for one attempt and the browser receives a session cookie. With default settings, anyone who can reach the server and has the link can transfer files and share text. HTTP traffic is unencrypted unless you [set up HTTPS](docs/configuration.md#https).
 
 ## Documentation
 

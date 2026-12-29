@@ -61,13 +61,13 @@ mydrop --help
 | `--cert PATH`, `--key PATH` | Unset | Enable HTTPS. Both files are required. |
 | `--expire SECONDS` | `1800` | Idle session lifetime. Zero disables expiry. |
 | `--timeout SECONDS` | `30` | Idle connection timeout and pairing code lifetime. |
-| `--refresh SECONDS` | `5` | How often to check for changes when live updates are unavailable. Zero turns off automatic refresh. |
+| `--refresh SECONDS` | `5` | Interval between checks when live updates are unavailable. Zero disables live updates and periodic checks. |
 | `--connections N` | `32` | Limit simultaneous connections, including live update streams. |
 | `--uploads N` | `4` | Limit simultaneous uploads. The connection limit can lower this further. |
 | `--text-bytes N` | `65536` | Maximum UTF-8 text size for the shared clipboard. Zero disables it. |
 | `--chunk-bytes N` | `4194304` | Set the browser upload chunk size, in bytes. |
 | `--max-bytes N` | No fixed cap | Limit each upload. Available storage still applies. |
-| `--reserve-bytes N` | `0` | Leave this many bytes free when admitting uploads. |
+| `--reserve-bytes N` | `0` | Leave this many bytes free on the destination volume for uploads and on the temporary volume when preparing ZIPs. |
 | `--folders` | Off | Enable recursive sharing and folder selection. |
 | `--tray` | Off | Show native desktop controls and supported notifications. |
 | `--verbose` | Off | Print peer addresses, request methods and status codes without logging request URLs. |
@@ -90,7 +90,7 @@ mydrop --approve --cert ./cert.pem --key ./key.pem
 
 The [configuration command](#save-your-settings) prints the state directory. This directory contains private credentials for local session controls. On Linux it defaults to `~/.local/state/mydrop/`. Look in `logs/mydrop.log` there for background startup errors. Keep this directory private.
 
-One background session can run alongside foreground sessions. If you have more than one session, find its process ID (PID) first.
+One background session can run alongside foreground sessions. With multiple sessions, use `--pid` with `qr`, `open`, `devices` or `stop`. Find the process ID (PID) first.
 
 ```sh
 mydrop status
@@ -108,11 +108,7 @@ To stop that session, use the same PID.
 mydrop stop --pid 1234
 ```
 
-Tray controls require a foreground session. If your settings enable the tray, turn it off for a background launch.
-
-```sh
-mydrop start --background --no-tray --approve
-```
+See [background sharing](usage.md#keep-sharing-in-the-background) for startup and approval commands.
 
 ## Session access
 
