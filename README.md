@@ -34,40 +34,45 @@ Run MyDrop on your computer and scan the QR code with your phone. Your browser o
 
 ## Install
 
-Install MyDrop on your **computer**. The downloads below include Python and point to the [latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). This guide describes the [v0.1.1 candidate](docs/releases/v0.1.1.md).
+Choose a guide for your **computer**. Each download includes Python. Your phone only needs a browser.
+
+| Computer | Step-by-step guide | Direct download |
+| --- | --- | --- |
+| Windows (x64) | [Install on Windows](docs/install/windows.md) | [MyDrop-Windows.zip][windows] |
+| Mac with Apple silicon | [Install on macOS](docs/install/macos.md) | [MyDrop-macOS.zip][macos] |
+| Ubuntu 24.04 or Debian 13 (x86-64) | [Install on Ubuntu or Debian](docs/install/linux.md) | [mydrop.deb][deb] |
+| Fedora 44 (x86-64) | [Install on Fedora](docs/install/linux.md) | [mydrop.rpm][rpm] |
+| Other Linux (x86-64) | [Use the Linux ZIP](docs/install/linux.md#standalone-linux) | [MyDrop-Linux.zip][linux] |
+
+[Check your download](docs/getting-started.md#verify-a-download) · [Install from source](docs/getting-started.md#from-source) (Intel Mac, ARM Linux or other systems)
 
 > [!IMPORTANT]
-> On **v0.1.0**, download shared files individually and verify them. **Download all (ZIP)** in the browser can omit files.
-
-| Computer | Download | Instructions |
-| --- | --- | --- |
-| Windows x64 | [MyDrop-Windows.zip][windows] | [PowerShell](docs/getting-started.md#windows) |
-| macOS Apple silicon (arm64) | [MyDrop-macOS.zip][macos] | [Terminal](docs/getting-started.md#macos) |
-| Ubuntu 24.04 or Debian 13 | [mydrop.deb][deb] | [APT](docs/getting-started.md#ubuntu-or-debian) |
-| Fedora 44 | [mydrop.rpm][rpm] | [DNF](docs/getting-started.md#fedora) |
-| Standalone Linux | [MyDrop-Linux.zip][linux] | [Shell installer](docs/getting-started.md#standalone-linux) |
-
-Linux downloads target x86-64. The [installation guide](docs/getting-started.md) also covers verifying a download, running once and installing from source.
+> Still using **v0.1.0**? [Update MyDrop](docs/getting-started.md#update-or-remove-mydrop) or download and check each file separately. **Download all (ZIP)** can leave files out in that version.
 
 ## Quick start
 
-Connect both devices to the same trusted local network. Open a new terminal on the computer and start a session with browser approval.
+Already see a QR code? [Connect your phone](#connect-your-phone). Otherwise, open **PowerShell** on Windows or **Terminal** on macOS or Linux after installation. Paste this command and press **Enter**.
 
 ```sh
 mydrop --approve
 ```
 
+Leave the window open. You should see a QR code, a link and the folder where MyDrop saves files.
+
 ### Connect your phone
 
-1. Scan the QR code with your phone and open the link in your browser.
-2. Match the request ID on your phone to the one in the terminal. Enter the matching code on your phone. The default time limit is 30 seconds.
-3. Tap **Choose files** and select a photo. Look for it in the folder printed in the terminal.
-4. To send a file back, put it in that folder and tap its name under **Shared files** on your phone.
+Make sure your computer and phone are on the same trusted network, such as your home Wi-Fi.
 
-Press **Ctrl+C** in the terminal to stop sharing. Completed files stay on your computer.
+1. Scan the QR code with your phone's camera and tap the link. You can also type the full link into your phone's browser.
+2. On **Pair with MyDrop**, find the six characters after **request**. On your computer, look for the same characters in parentheses on a line starting with `Pair`.
+3. Type the eight characters after `with code` into **One-time code** on your phone. Tap **Connect** within 30 seconds. If the code expires or you mistype it, scan again for a new one.
+4. Tap **Choose files** and select a photo. On your computer, open the folder shown after **Files are kept in** and check that the photo arrived.
+5. To send a file back, put it in that folder and tap its name under **Shared files** on your phone.
+
+Press **Ctrl+C** on your computer to stop sharing. Saved files stay on your computer. [Having trouble connecting?](docs/troubleshooting.md#my-phone-cant-connect)
 
 > [!IMPORTANT]
-> Keep the QR code and link private. Both are reusable. With `--approve`, each code works for one attempt and the browser receives a session cookie. With default settings, anyone who can reach the server and has the link can transfer files and share text. HTTP traffic is unencrypted unless you [set up HTTPS](docs/configuration.md#https).
+> Keep the QR code and link private. Both work until the session ends or expires. With `--approve`, each code works once and the browser stays approved for the session. By default, running `mydrop` alone lets anyone on the network with the link join. Transfers are unencrypted unless you [set up HTTPS](docs/configuration.md#https).
 
 ## Documentation
 

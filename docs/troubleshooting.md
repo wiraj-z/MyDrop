@@ -2,7 +2,28 @@
 
 ## The terminal can't find MyDrop
 
-Open a new terminal after installation. For a ZIP install, check that the folder printed by the installer is on your `PATH`. On Windows, check your user `Path` for `%LOCALAPPDATA%\Programs\MyDrop`.
+Close the terminal, open a new one and try `mydrop --version`. If you see a version number, you're ready to [start sharing](../README.md#quick-start).
+
+If you skipped installation, start MyDrop from the extracted folder using the instructions for [Windows](install/windows.md#run-without-installing), [macOS](install/macos.md#run-without-installing) or [Linux](install/linux.md#standalone-linux).
+
+For an installed ZIP, your terminal needs the installation folder in its list of places to look for commands (`PATH`).
+
+- **Windows** — Check that `%LOCALAPPDATA%\Programs\MyDrop` contains `mydrop.exe`. If it does, try the [full path in PowerShell](install/windows.md#3-start-sharing). If the file is missing, [run the installer](install/windows.md#2-open-powershell-and-install).
+- **macOS or Linux** — Run `echo "$SHELL"` to see which shell you use. For the default installation folder, run **one** of the following commands once. If you set `XDG_BIN_HOME`, replace `$HOME/.local/bin` with the folder printed by the installer.
+
+**Bash** (common on Linux)
+
+```sh
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.bashrc"
+```
+
+**Zsh** (the default on recent Macs)
+
+```sh
+printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >> "$HOME/.zshrc"
+```
+
+Open a new terminal and try `mydrop --version` again.
 
 If you installed with uv, run this once and restart your shell.
 
