@@ -1,162 +1,115 @@
-# Getting started
+# Getting started with MyDrop
 
-Install MyDrop on the computer that will hold the shared files. The other device only needs a browser. Connect both devices to the same trusted local network.
+Set up MyDrop on the computer where you want to keep your files. Your phone or tablet only needs a browser on the same trusted network.
 
-Choose **one** method below. Download the matching file from [the latest published release](https://github.com/wiraj-z/MyDrop/releases/latest). The packages and ZIPs include Python.
+## Choose your computer
 
-[Windows](#windows) · [macOS](#macos) · [Ubuntu or Debian](#ubuntu-or-debian) · [Fedora](#fedora) · [Standalone Linux](#standalone-linux) · [From source](#from-source)
+The Windows, macOS and Linux guides also show how to try MyDrop without installing it.
 
-Binary targets are Windows x64, Apple silicon macOS and x86-64 Linux. For other architectures, try the source installation with a supported Python.
+| Computer | Guide |
+| --- | --- |
+| Windows with an x64 processor | [Windows](install/windows.md) |
+| Mac with Apple silicon | [macOS](install/macos.md) |
+| Ubuntu, Debian, Fedora or another x86-64 Linux distribution | [Linux](install/linux.md) |
+| Intel Mac, ARM Linux or another computer without a matching download | [From source](#from-source) |
 
-For **v0.1.1**, extract the entire ZIP and keep `MyDrop-NOTICES.txt` beside the executable. The installer copies both files. DEB and RPM packages install the notices under `/usr/share/licenses/mydrop/`.
+Already installed? [Make your first transfer](#make-your-first-transfer) or [update or remove MyDrop](#update-or-remove-mydrop).
+
+## Make your first transfer
+
+Open PowerShell on Windows or Terminal on macOS or Linux and run `mydrop --approve`. If you already see a QR code, leave that window open.
+
+[Connect your phone and send a photo](../README.md#connect-your-phone) · [Troubleshoot a connection](troubleshooting.md#my-phone-cant-connect)
 
 ## Verify a download
 
-Before installing, open a terminal in the download folder. Use `checksums.txt` from the **same release** as your download. For the latest version, [download its checksums](https://github.com/wiraj-z/MyDrop/releases/latest/download/checksums.txt). Compare the SHA-256 value with the line for your filename. Letter case doesn't matter. If the values differ, discard the file and download it again.
+You can check that the file you received matches the one published on GitHub. Keep the original filename and check ZIP files **before** extracting them.
 
-On **Windows**, use PowerShell.
+1. Download [checksums.txt](https://github.com/wiraj-z/MyDrop/releases/latest/download/checksums.txt) into the same folder as your download. If you're using an older version, get both files from the [same release](https://github.com/wiraj-z/MyDrop/releases).
+2. Open a terminal in that folder using the steps below for your computer.
+3. Check the result for your exact filename. If it doesn't match, stop and download the file again.
+
+**Windows** — Open the download folder in File Explorer. Type `powershell` in the address bar and press **Enter**.
 
 ```powershell
 Get-FileHash .\MyDrop-Windows.zip -Algorithm SHA256
 ```
 
-On **macOS**, use Terminal.
+**macOS** — Open Terminal, type `cd` followed by a space, drag the download folder into Terminal and press **Return**.
 
 ```sh
 shasum -a 256 MyDrop-macOS.zip
 ```
 
-On **Linux**, save `checksums.txt` beside the downloaded package or ZIP. This checks all listed files present in that folder. Look for your filename followed by `OK`.
+On Windows and macOS, compare the long string of letters and numbers with the line for your file in `checksums.txt`. Uppercase and lowercase letters count as the same. For a source ZIP, replace the ZIP name in the command with the one you downloaded.
+
+**Linux** — Right-click an empty space in the download folder and choose **Open in Terminal**.
 
 ```sh
 sha256sum --check --ignore-missing checksums.txt
 ```
 
-## Windows
-
-Extract `MyDrop-Windows.zip` and open PowerShell in the extracted folder.
-
-```powershell
-.\install.ps1
-```
-
-To run once without installing, use this instead.
-
-```powershell
-.\MyDrop.exe --approve
-```
-
-## macOS
-
-Extract `MyDrop-macOS.zip` and open Terminal in the extracted folder.
-
-```sh
-sh install.sh
-```
-
-To run once without installing, use this instead.
-
-```sh
-chmod +x MyDrop
-./MyDrop --approve
-```
-
-## Ubuntu or Debian
-
-The package checks use Ubuntu 24.04 and Debian 13 containers on x86-64. Run this in the download folder.
-
-```sh
-sudo apt install ./mydrop.deb
-```
-
-## Fedora
-
-The package checks use a Fedora 44 container on x86-64. Run this in the download folder.
-
-```sh
-sudo dnf install ./mydrop.rpm
-```
-
-## Standalone Linux
-
-Extract `MyDrop-Linux.zip` on an x86-64 computer and open a terminal in the extracted folder.
-
-```sh
-sh install.sh
-```
-
-To run once without installing, use this instead.
-
-```sh
-chmod +x MyDrop
-./MyDrop --approve
-```
+Look for your filename followed by `OK`. This command skips files it can't find, so make sure your download appears in the results.
 
 ## From source
 
-Download and extract the source archive from the same release, or use an existing checkout to test this candidate. Open a terminal in the folder containing `pyproject.toml`. Use [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.13 or 3.14. The browser client is already built.
+Use this option if there's no ready-made download for your computer. You'll need an internet connection. MyDrop requires Python 3.13 or newer and is tested with 3.13 and 3.14.
 
-To modify the bundled tray libraries, use `MyDrop-0.1.1-source.zip` from the v0.1.1 release and follow [REBUILDING.md](../REBUILDING.md). The commands below install MyDrop with dependencies from the package registry.
-
-```sh
-uv tool install .
-```
-
-Want tray controls? Add the desktop extra from the same folder.
+1. [Install uv](https://docs.astral.sh/uv/getting-started/installation/), the tool that sets up Python and MyDrop. Reopen PowerShell or Terminal and run `uv --version` to check it works.
+2. Under **Assets** on the [latest release](https://github.com/wiraj-z/MyDrop/releases/latest), download the file ending in `-source.zip`, for example `MyDrop-0.1.1-source.zip`. [Check the download](#verify-a-download) and extract it. If you already have the project files, use that folder.
+3. Open the folder that contains `pyproject.toml`. Open PowerShell or Terminal there using the [same steps as for checking a download](#verify-a-download).
+4. Run the command below. The final dot tells uv to use the project in this folder. If needed, uv downloads Python 3.14 for you.
 
 ```sh
-uv tool install --reinstall '.[desktop]'
+uv tool install --python 3.14 .
 ```
 
-## Make your first transfer
+If uv warns that the command folder isn't on your `PATH`, run `uv tool update-shell` and reopen your terminal. Run `mydrop --version`, then [make your first transfer](#make-your-first-transfer).
 
-Already see a QR code? [Connect your phone](../README.md#connect-your-phone). Otherwise, open a new terminal as your regular user and check the installed version. If the installer printed a directory to add to your `PATH`, add it first.
+<details>
+<summary>Optional desktop tray controls</summary>
+
+From the same project folder, install the extra libraries for the [desktop tray](usage.md#use-the-desktop-tray).
 
 ```sh
-mydrop --version
+uv tool install --python 3.14 --reinstall '.[desktop]'
 ```
 
-Follow the [quick start](../README.md#quick-start) to start sharing and send a photo.
+To modify or replace the bundled tray libraries, see [Rebuilding MyDrop](../REBUILDING.md).
 
-The terminal prints the exact folder. By default it's `~/MyDrop/shared` on Linux and macOS or `%USERPROFILE%\MyDrop\shared` on Windows. To change it, see [sharing another folder](usage.md#share-another-folder).
-
-If the command or the QR code doesn't work, try [troubleshooting](troubleshooting.md).
+</details>
 
 ## Update or remove MyDrop
 
-Stop sharing first. Your shared folder and settings stay in place.
-
-To update a DEB or RPM installation, repeat the install step with the new package. To uninstall, choose the command for your system.
-
-On **Ubuntu or Debian**, use APT.
-
-```sh
-sudo apt remove mydrop
-```
-
-On **Fedora**, use DNF.
-
-```sh
-sudo dnf remove mydrop
-```
+Stop sharing with **Ctrl+C** first. For a background session, run `mydrop stop`. These steps leave your shared files and settings in place.
 
 ### ZIP installations
 
-The installer won't overwrite an existing copy. Delete the installed executable and its adjacent `MyDrop-NOTICES.txt` file if present. For an update, run the new installer next.
+The installer won't replace an existing copy. Open the **installation folder** below and remove only the two files listed. Older versions may have no notices file.
 
-- Windows installs to `%LOCALAPPDATA%\Programs\MyDrop\mydrop.exe`. If uninstalling, remove the MyDrop folder from your user `Path` too.
-- macOS and Linux use `~/.local/bin/mydrop` unless you set `XDG_BIN_HOME`. Keep shared directories such as `~/.local/bin` on your `PATH`.
+| System | Open this folder | Files to remove |
+| --- | --- | --- |
+| Windows | Paste `%LOCALAPPDATA%\Programs\MyDrop` into the File Explorer address bar | `mydrop.exe` and `MyDrop-NOTICES.txt` |
+| macOS | In Finder, press **Command + Shift + G** and enter `~/.local/bin` | `mydrop` and `MyDrop-NOTICES.txt` |
+| Linux | In your file manager, press **Ctrl + L** and enter `~/.local/bin` | `mydrop` and `MyDrop-NOTICES.txt` |
+
+If you set `XDG_BIN_HOME` on macOS or Linux, use that folder instead. Keep `~/.local/bin` itself because other programs may use it.
+
+- **To update**, [install the new ZIP](#choose-your-computer) and run `mydrop --version`.
+- **To uninstall on Windows**, also search Start for **Edit environment variables for your account**. Under **User variables**, edit **Path** and remove only the entry for the MyDrop installation folder.
+- **If you ran directly from a ZIP**, just remove the extracted program folder when you're done. Keep your shared folder.
+
+### Linux packages
+
+To update, [repeat the Linux installation](install/linux.md) with the newer package. To uninstall, run the command for your system.
+
+| System | Uninstall command |
+| --- | --- |
+| Ubuntu or Debian | `sudo apt remove mydrop` |
+| Fedora | `sudo dnf remove mydrop` |
 
 ### uv installations
 
-To update, open a checkout of the desired version and reinstall. To keep tray support, use the desktop command under [From source](#from-source) instead.
+To update, open a terminal in the new source folder and run `uv tool install --python 3.14 --reinstall .`. To keep the tray controls, use the desktop command under [From source](#from-source) instead.
 
-```sh
-uv tool install --reinstall .
-```
-
-To uninstall, remove the tool from uv.
-
-```sh
-uv tool uninstall mydrop
-```
+To uninstall, run `uv tool uninstall mydrop`.
